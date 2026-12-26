@@ -1,0 +1,56 @@
+# Store listing (Play Console → Grow users → Store presence → Main store listing)
+
+## App name (30 characters max)
+
+Altitude Alarm
+
+## Short description (80 characters max)
+
+An alarm clock that stops only when you walk to another floor of your home.
+
+## Full description (4,000 characters max)
+
+Can't stop hitting snooze? Altitude Alarm is an alarm clock you can't switch off from bed. It keeps ringing until you get up, walk to another floor of your home and stay there for a few seconds.
+
+HOW IT WORKS
+Your phone's barometer measures air pressure, which changes slightly as you go up or down. Altitude Alarm uses it to tell when you've reached the floor you chose.
+
+1. Stand where you sleep and tap Record next to "Start altitude".
+2. Walk to the floor where the alarm should stop, for example the kitchen downstairs, and tap Record next to "Target altitude".
+3. Pick a wake-up time and a cooldown, then tap Set alarm.
+
+When the alarm rings, walk to your target floor. The alarm screen shows how far you've gone. Once you're there, stay for the cooldown and the alarm stops.
+
+FEATURES
+• Rings at the exact time you set, once or every day
+• Shows the alarm over the lock screen
+• Keeps ringing if the phone restarts, and keeps your alarm set after a restart
+• Works going downstairs or upstairs
+• Cooldown from 1 to 20 seconds, so just passing the target floor doesn't count
+• "Test: ring now" to try it out before you rely on it
+• Emergency stop: if you really can't get to the floor, tap Emergency stop, wait 60 seconds, then tap it again
+
+GOOD TO KNOW
+• Your phone needs a barometer (air pressure sensor). Google Play only offers the app on phones that have one.
+• The two altitudes must be at least 1 m apart. One floor is usually about 3 m.
+• Record both altitudes within a few minutes of each other. Air pressure drifts with the weather, so altitudes recorded hours apart won't match.
+• While the alarm rings, the app turns the alarm volume up to the maximum and puts it back afterwards.
+
+PRIVACY
+No accounts, no ads, no tracking. The app doesn't collect or share any data: your altitudes and alarm settings stay on your phone.
+
+## Release notes for version 1.0.0 (500 characters max)
+
+First release of Altitude Alarm.
+
+## Graphics (in play-store/graphics/)
+
+- App icon: icon-512.png (512 × 512)
+- Feature graphic: feature-graphic-1024x500.png (1024 × 500)
+- Phone screenshots: screenshot-*.png
+
+## Category and contact details (Store settings)
+
+- App category: Tools
+- Contact email: required, and shown publicly on the listing
+- Website: optional (for example https://github.com/shreyacc/altitude-alarm)
