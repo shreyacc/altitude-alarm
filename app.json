@@ -41,6 +41,12 @@
           "imageWidth": 200
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "679ee010-dbe5-437b-9aee-5db23697f763"
+      }
+    },
+    "owner": "one-more-debug"
   }
 }
