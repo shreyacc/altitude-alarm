@@ -178,12 +178,24 @@ class RingingActivity : Activity() {
     root.addView(progress, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)))
     root.addView(cooldown)
     root.addView(spacer, LinearLayout.LayoutParams(0, 0, 1f))
+    if (isDebuggable(this)) {
+      // Debug builds only: stop instantly while testing.
+      val debugStop = Button(this).apply {
+        text = "Stop now (debug · sound muted)"
+        isAllCaps = false
+        setOnClickListener { RingingService.emergencyStop(this@RingingActivity, reason = "debug") }
+      }
+      root.addView(debugStop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
     root.addView(emergency, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     return root
   }
 
   companion object {
     private const val EMERGENCY_WAIT_MS = 60_000L
+
+    fun isDebuggable(context: Context): Boolean =
+      (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun intent(context: Context): Intent =
       Intent(context, RingingActivity::class.java)

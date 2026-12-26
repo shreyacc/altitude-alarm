@@ -42,6 +42,9 @@ class RingingService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var detector: FloorDetector? = null
 
+  /** Debug builds ring silently (vibration + screen only) so testing isn't deafening. */
+  private val soundMuted: Boolean by lazy { RingingActivity.isDebuggable(this) }
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onCreate() {
@@ -53,7 +56,7 @@ class RingingService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_EMERGENCY_STOP -> {
-        finishRinging(reason = "emergency")
+        finishRinging(reason = intent.getStringExtra(EXTRA_REASON) ?: "emergency")
         return START_NOT_STICKY
       }
       ACTION_REPOST -> {
@@ -88,6 +91,7 @@ class RingingService : Service() {
 
   private fun begin(r: AlarmStore.Ringing) {
     running = true
+    Log.i(TAG, "Ringing started: diff=${r.floorDiffMeters}m cooldown=${r.cooldownSeconds}s test=${r.isTest} resumedBase=${r.basePressure}")
 
     wakeLock = getSystemService(PowerManager::class.java)
       .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AltitudeAlarm:ringing")
@@ -95,7 +99,7 @@ class RingingService : Service() {
 
     startSound()
     startVibration()
-    handler.post(volumeEnforcer)
+    if (!soundMuted) handler.post(volumeEnforcer)
 
     val d = FloorDetector(
       context = this,
@@ -137,16 +141,25 @@ class RingingService : Service() {
     tone?.release(); tone = null
     handler.removeCallbacks(toneLoop)
     vibrator?.cancel(); vibrator = null
-    store.takeOriginalVolume()?.let { v ->
-      try { audioManager().setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } catch (_: Exception) {}
-    }
+    restoreVolume()
     wakeLock?.let { if (it.isHeld) it.release() }; wakeLock = null
   }
 
+  /** Idempotent: the saved volume is removed once restored. */
+  private fun restoreVolume() {
+    store.takeOriginalVolume()?.let { v ->
+      try { audioManager().setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } catch (_: Exception) {}
+    }
+  }
+
   private fun finishRinging(reason: String) {
+    val s = RingingState.status
+    Log.i(TAG, "Ringing stopped: reason=$reason progress=${s.progressMeters}m required=${s.requiredMeters}m")
     val ringing = store.loadRinging()
     store.clearRinging()
     if (running) teardown()
+    // Also covers a session whose process was killed (force-stop, crash) before it could restore.
+    restoreVolume()
 
     if (ringing != null && !ringing.isTest) {
       val alarm = store.loadAlarm()
@@ -167,6 +180,10 @@ class RingingService : Service() {
   // ---- Sound / vibration ------------------------------------------------------
 
   private fun startSound() {
+    if (soundMuted) {
+      Log.i(TAG, "Debug build: alarm sound muted (vibration only)")
+      return
+    }
     val am = audioManager()
     store.saveOriginalVolume(am.getStreamVolume(AudioManager.STREAM_ALARM))
     forceMaxVolume()
@@ -174,23 +191,24 @@ class RingingService : Service() {
     val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
       ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
       ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+    val mp = MediaPlayer()
     try {
-      player = MediaPlayer().apply {
-        setAudioAttributes(
-          AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        )
-        setDataSource(this@RingingService, uri)
-        isLooping = true
-        prepare()
-        start()
-      }
+      mp.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ALARM)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build()
+      )
+      mp.setDataSource(this, uri)
+      mp.isLooping = true
+      mp.prepare()
+      mp.start()
+      player = mp
     } catch (e: Exception) {
       // E.g. ringtone stored in credential-encrypted storage before first unlock: fall back to a tone.
-      Log.w(TAG, "MediaPlayer failed, using ToneGenerator", e)
-      player?.release(); player = null
+      Log.w(TAG, "MediaPlayer failed (${e.message}), using ToneGenerator")
+      mp.release()
+      player = null
       tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME)
       handler.post(toneLoop)
     }
@@ -318,8 +336,14 @@ class RingingService : Service() {
       context.startForegroundService(Intent(context, RingingService::class.java).setAction(ACTION_RESUME))
     }
 
-    fun emergencyStop(context: Context) {
-      context.startService(Intent(context, RingingService::class.java).setAction(ACTION_EMERGENCY_STOP))
+    private const val EXTRA_REASON = "reason"
+
+    fun emergencyStop(context: Context, reason: String = "emergency") {
+      context.startService(
+        Intent(context, RingingService::class.java)
+          .setAction(ACTION_EMERGENCY_STOP)
+          .putExtra(EXTRA_REASON, reason)
+      )
     }
   }
 }

@@ -10,14 +10,27 @@ import java.util.Calendar
 object AlarmScheduler {
   private const val REQUEST_CODE = 1001
   private const val MISSED_ALARM_GRACE_MS = 2 * 60 * 60 * 1000L
+  /** An alarm set for the current minute rings this long after being set (Android clamps exact alarms to at least 5 s ahead). */
+  private const val CURRENT_MINUTE_DELAY_MS = 5_000L
 
   fun canScheduleExact(context: Context): Boolean {
     val am = context.getSystemService(AlarmManager::class.java)
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
   }
 
-  /** Next time hour:minute occurs, strictly in the future. */
-  fun nextOccurrence(hour: Int, minute: Int, now: Long = System.currentTimeMillis()): Long {
+  /**
+   * Next time hour:minute occurs: today if it is still ahead, otherwise tomorrow.
+   *
+   * [includeCurrentMinute] is for the user setting an alarm: picking the minute it is right now
+   * means "today", so it rings straight away rather than tomorrow. Rescheduling after a ring must
+   * leave it off, or an alarm that stops within its own minute would ring again.
+   */
+  fun nextOccurrence(
+    hour: Int,
+    minute: Int,
+    now: Long = System.currentTimeMillis(),
+    includeCurrentMinute: Boolean = false,
+  ): Long {
     val cal = Calendar.getInstance().apply {
       timeInMillis = now
       set(Calendar.HOUR_OF_DAY, hour)
@@ -25,16 +38,19 @@ object AlarmScheduler {
       set(Calendar.SECOND, 0)
       set(Calendar.MILLISECOND, 0)
     }
-    if (cal.timeInMillis <= now) cal.add(Calendar.DAY_OF_YEAR, 1)
+    val today = cal.timeInMillis
+    if (today > now) return today
+    if (includeCurrentMinute && now < today + 60_000L) return now + CURRENT_MINUTE_DELAY_MS
+    cal.add(Calendar.DAY_OF_YEAR, 1)
     return cal.timeInMillis
   }
 
   /** Schedules (or re-schedules) the stored alarm. Returns the trigger time. */
-  fun schedule(context: Context, alarm: AlarmStore.Alarm): Long {
+  fun schedule(context: Context, alarm: AlarmStore.Alarm, includeCurrentMinute: Boolean = false): Long {
     if (!canScheduleExact(context)) {
       throw IllegalStateException("Exact alarm permission is not granted")
     }
-    val triggerAt = nextOccurrence(alarm.hour, alarm.minute)
+    val triggerAt = nextOccurrence(alarm.hour, alarm.minute, includeCurrentMinute = includeCurrentMinute)
     val am = context.getSystemService(AlarmManager::class.java)
     // setAlarmClock: exact, fires in Doze, and shows the alarm icon in the status bar.
     am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent(context)), fireIntent(context))

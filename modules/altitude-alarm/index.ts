@@ -1,4 +1,6 @@
-import { requireOptionalNativeModule } from 'expo';
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
+import type { ComponentType } from 'react';
+import { View, type ViewProps } from 'react-native';
 
 export type ScheduledAlarm = {
   hour: number;
@@ -34,10 +36,14 @@ type AltitudeAlarmNative = {
     repeatDaily: boolean,
   ): Promise<number>;
   cancelAlarm(): Promise<void>;
+  /** When an alarm set at `nowMs` for hour:minute would first ring (ms). Same rule as scheduleAlarm. */
+  previewTrigger(hour: number, minute: number, nowMs: number): number;
   getAlarm(): ScheduledAlarm | null;
   startTestRing(floorDiffMeters: number, cooldownSeconds: number): Promise<void>;
   getRingingStatus(): RingingStatus;
   openRingingScreen(): void;
+  /** Debug builds only. */
+  debugStopRinging(): void;
   getPermissionStatus(): PermissionStatus;
   openFullScreenIntentSettings(): void;
   openExactAlarmSettings(): void;
@@ -51,3 +57,18 @@ type AltitudeAlarmNative = {
 const AltitudeAlarm = requireOptionalNativeModule<AltitudeAlarmNative>('AltitudeAlarm');
 
 export default AltitudeAlarm;
+
+export type WheelSoundProps = ViewProps & {
+  /** Row height in physical pixels, exactly as laid out. */
+  rowHeightPx: number;
+  /** Values per lap for looping wheels, 0 otherwise. */
+  lapRows: number;
+};
+
+/**
+ * Wrap a wheel's ScrollView (as the only child) to play a native tick sound per row (Samsung's own
+ * picker tick on Samsung phones). Falls back to a plain View (no ticks) without the development build.
+ */
+export const WheelSound: ComponentType<WheelSoundProps> = AltitudeAlarm
+  ? requireNativeView<WheelSoundProps>('AltitudeAlarm')
+  : View;

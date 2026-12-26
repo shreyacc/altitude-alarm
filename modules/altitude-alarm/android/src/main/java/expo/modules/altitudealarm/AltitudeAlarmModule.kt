@@ -24,12 +24,21 @@ class AltitudeAlarmModule : Module() {
       context.getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_PRESSURE) != null
     }
 
-    /** Schedules the alarm. floorDiffMeters = target altitude - start altitude. Returns trigger time (ms). */
+    /**
+     * Schedules the alarm. floorDiffMeters = target altitude - start altitude. Returns trigger time
+     * (ms). A time later today rings today; the current minute rings right away.
+     */
     AsyncFunction("scheduleAlarm") { hour: Int, minute: Int, floorDiffMeters: Double, cooldownSeconds: Int, repeatDaily: Boolean ->
       AlarmScheduler.schedule(
         context,
         AlarmStore.Alarm(hour, minute, floorDiffMeters.toFloat(), cooldownSeconds, repeatDaily, 0L),
+        includeCurrentMinute = true,
       ).toDouble()
+    }
+
+    /** When an alarm set at nowMs for hour:minute would first ring (same rule as scheduleAlarm). */
+    Function("previewTrigger") { hour: Int, minute: Int, nowMs: Double ->
+      AlarmScheduler.nextOccurrence(hour, minute, nowMs.toLong(), includeCurrentMinute = true).toDouble()
     }
 
     AsyncFunction("cancelAlarm") {
@@ -65,6 +74,12 @@ class AltitudeAlarmModule : Module() {
       )
     }
 
+    /** Debug builds only: stop ringing immediately. */
+    Function("debugStopRinging") {
+      if (!RingingActivity.isDebuggable(context)) throw IllegalStateException("Only available in debug builds")
+      RingingService.emergencyStop(context, reason = "debug")
+    }
+
     Function("openRingingScreen") {
       context.startActivity(RingingActivity.intent(context))
     }
@@ -97,6 +112,12 @@ class AltitudeAlarmModule : Module() {
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       context.startActivity(i)
+    }
+
+    // Wraps a wheel's scroll view and plays a tick sound natively as rows pass the centre.
+    View(WheelSoundView::class) {
+      Prop("rowHeightPx") { view: WheelSoundView, px: Int -> view.rowHeightPx = px }
+      Prop("lapRows") { view: WheelSoundView, rows: Int -> view.lapRows = rows }
     }
   }
 

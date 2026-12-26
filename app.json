@@ -23,6 +23,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withDirectBootSafeApplication",
       [
         "expo-build-properties",
         {
