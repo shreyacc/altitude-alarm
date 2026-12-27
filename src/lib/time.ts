@@ -27,10 +27,14 @@ export function formatIn(ms: number, now: number) {
   const diff = ms - now;
   if (diff < 60_000) return 'in under a minute';
   const mins = Math.ceil(diff / 60_000);
-  const d = Math.floor(mins / 1440);
-  const h = Math.floor((mins % 1440) / 60);
+  if (mins >= 48 * 60) {
+    // Days only from two days on: "in 24 h" reads better than "in 1 d".
+    const d = Math.floor(mins / 1440);
+    const dh = Math.floor((mins % 1440) / 60);
+    return dh === 0 ? `in ${d} d` : `in ${d} d ${dh} h`;
+  }
+  const h = Math.floor(mins / 60);
   const m = mins % 60;
-  if (d > 0) return h === 0 ? `in ${d} d` : `in ${d} d ${h} h`;
   if (h === 0) return `in ${m} min`;
   return m === 0 ? `in ${h} h` : `in ${h} h ${m} min`;
 }

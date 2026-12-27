@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { StreakCard } from '@/components/StreakCard';
 import { BarometerCard, Button, colors } from '@/components/ui';
 import { useBarometer } from '@/hooks/useBarometer';
 import { useNow } from '@/hooks/useNow';
@@ -25,6 +26,7 @@ import AltitudeAlarm, {
   type Alarm,
   type PermissionStatus,
   type RingingStatus,
+  type Streak,
 } from '../../modules/altitude-alarm';
 
 export default function HomeScreen() {
@@ -34,10 +36,12 @@ export default function HomeScreen() {
   const [alarms, setAlarms] = useState<Alarm[]>(() => AltitudeAlarm?.getAlarms() ?? []);
   const [ringing, setRinging] = useState<RingingStatus | null>(null);
   const [perms, setPerms] = useState<PermissionStatus | null>(null);
+  const [streak, setStreak] = useState<Streak | null>(() => AltitudeAlarm?.getStreak() ?? null);
 
   const refresh = useCallback(() => {
     if (!AltitudeAlarm) return;
     setAlarms(keepIfSame<Alarm[]>(AltitudeAlarm.getAlarms()));
+    setStreak(keepIfSame<Streak | null>(AltitudeAlarm.getStreak()));
     setRinging(keepIfSame<RingingStatus | null>(AltitudeAlarm.getRingingStatus()));
     setPerms(keepIfSame<PermissionStatus | null>(AltitudeAlarm.getPermissionStatus()));
   }, []);
@@ -149,6 +153,8 @@ export default function HomeScreen() {
             )}
           </View>
         )}
+
+        {streak && streak.daysWithAlarms > 0 && <StreakCard streak={streak} />}
 
         {alarms.length > 0 && (
           <Text style={styles.next}>

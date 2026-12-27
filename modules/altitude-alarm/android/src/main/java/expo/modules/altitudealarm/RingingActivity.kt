@@ -3,6 +3,7 @@ package expo.modules.altitudealarm
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -35,6 +36,10 @@ class RingingActivity : Activity() {
 
   private val handler = Handler(Looper.getMainLooper())
   private var emergencyDeadline: Long? = null
+  /** This screen has shown the ringing alarm, so it should say how it ended. */
+  private var shownRinging = false
+  /** Showing the "You're up" screen after the alarm stopped. */
+  private var done = false
 
   private val listener: (RingingState.Status) -> Unit = { render(it) }
 
@@ -45,8 +50,10 @@ class RingingActivity : Activity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      // Swallow back gestures: leaving this screen doesn't stop the alarm anyway.
-      onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
+      // Swallow back gestures while ringing: leaving this screen doesn't stop the alarm anyway.
+      onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+        if (done) finish()
+      }
     }
 
     setContentView(buildLayout())
@@ -65,14 +72,28 @@ class RingingActivity : Activity() {
   @Deprecated("Back is intentionally disabled while ringing")
   @Suppress("DEPRECATION")
   override fun onBackPressed() {
-    // Intentionally ignored.
+    // Ignored while ringing.
+    if (done) finish()
   }
 
   private fun render(s: RingingState.Status) {
     if (!s.active) {
-      finish()
+      when {
+        done -> {}
+        shownRinging -> showDone(s)
+        else -> finish() // opened after the alarm had already stopped
+      }
       return
     }
+    if (done) {
+      // Another alarm started while the done screen was up.
+      done = false
+      handler.removeCallbacks(autoClose)
+      emergencyDeadline = null
+      window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      setContentView(buildLayout())
+    }
+    shownRinging = true
     val where = if (s.directionDown) "downstairs" else "upstairs"
     title.text = "Go $where"
 
@@ -127,8 +148,100 @@ class RingingActivity : Activity() {
   }
 
   override fun onDestroy() {
-    handler.removeCallbacks(emergencyTick)
+    handler.removeCallbacksAndMessages(null)
     super.onDestroy()
+  }
+
+  // ---- After it stops: the streak ---------------------------------------------------
+
+  private val autoClose = Runnable { finish() }
+
+  private fun showDone(s: RingingState.Status) {
+    if (s.lastStopReason == AlarmStore.STOP_DEBUG) {
+      finish()
+      return
+    }
+    done = true
+    handler.removeCallbacks(emergencyTick)
+    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    setContentView(
+      buildDoneLayout(
+        reachedFloor = s.lastStopReason == AlarmStore.STOP_TARGET,
+        wasTest = s.lastWasTest,
+        streak = Streaks.current(this),
+      )
+    )
+    handler.postDelayed(autoClose, DONE_SCREEN_MS)
+  }
+
+  private fun days(n: Int) = if (n == 1) "1 day" else "$n days"
+
+  private fun buildDoneLayout(reachedFloor: Boolean, wasTest: Boolean, streak: Streaks.Streak): LinearLayout {
+    val background: String
+    val heading: String
+    val body: String?
+    when {
+      wasTest -> {
+        background = "#0B5CAD"
+        heading = "Test finished"
+        body = if (reachedFloor) "It stopped when you reached the floor. Your alarms work the same way."
+        else "Stopped with the emergency button."
+      }
+      reachedFloor -> {
+        background = "#1B5E20"
+        heading = "You're up!"
+        body = null
+      }
+      else -> {
+        background = "#37474F"
+        heading = "Alarm stopped"
+        body = "You used the emergency stop, so your streak starts again with your next alarm."
+      }
+    }
+
+    val root = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER
+      setBackgroundColor(Color.parseColor(background))
+      setPadding(dp(32), dp(64), dp(32), dp(48))
+    }
+    fun text(value: String, size: Float, bold: Boolean = false, color: Int = Color.WHITE, top: Int = 0) =
+      TextView(this).apply {
+        text = value
+        textSize = size
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        setPadding(0, dp(top), 0, 0)
+      }
+
+    root.addView(text(heading, 40f, bold = true))
+    if (!wasTest && reachedFloor) {
+      root.addView(text(streak.current.toString(), 96f, bold = true, top = 24))
+      root.addView(text("day streak", 22f))
+      val best = when {
+        streak.best > streak.current -> "Best: ${days(streak.best)}"
+        streak.current > 1 -> "Your best streak yet"
+        else -> "Get up for your next alarm to keep it going"
+      }
+      root.addView(text(best, 18f, color = Color.parseColor("#C8E6C9"), top = 16))
+    }
+    if (body != null) root.addView(text(body, 20f, top = 24))
+    if (!wasTest && !reachedFloor && streak.best > 0) {
+      root.addView(text("Best so far: ${days(streak.best)}", 18f, color = Color.parseColor("#CFD8DC"), top = 16))
+    }
+    root.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f))
+    val close = Button(this).apply {
+      text = "Done"
+      isAllCaps = false
+      textSize = 18f
+      setTypeface(typeface, Typeface.BOLD)
+      backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+      setTextColor(Color.parseColor(background))
+      setOnClickListener { finish() }
+    }
+    root.addView(close, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    return root
   }
 
   // ---- Layout -------------------------------------------------------------------
@@ -183,7 +296,7 @@ class RingingActivity : Activity() {
       val debugStop = Button(this).apply {
         text = "Stop now (debug · sound muted)"
         isAllCaps = false
-        setOnClickListener { RingingService.emergencyStop(this@RingingActivity, reason = "debug") }
+        setOnClickListener { RingingService.emergencyStop(this@RingingActivity, reason = AlarmStore.STOP_DEBUG) }
       }
       root.addView(debugStop, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -193,6 +306,8 @@ class RingingActivity : Activity() {
 
   companion object {
     private const val EMERGENCY_WAIT_MS = 60_000L
+    /** The done screen closes by itself after this. */
+    private const val DONE_SCREEN_MS = 60_000L
 
     fun isDebuggable(context: Context): Boolean =
       (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0

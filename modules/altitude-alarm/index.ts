@@ -36,6 +36,29 @@ export type RingingStatus = {
   lastStopReason: string | null;
 };
 
+/**
+ * Days in a row on which every alarm that rang was stopped by walking to the floor. An emergency
+ * stop breaks it; days without an alarm don't count either way.
+ */
+export type Streak = {
+  current: number;
+  best: number;
+  /** How today went: 'done', 'broken' (emergency stop), 'skipped' (debug stops only), or null if no alarm rang today. */
+  today: 'done' | 'broken' | 'skipped' | null;
+  /** Days on which an alarm rang. 0 means there is no history yet. */
+  daysWithAlarms: number;
+};
+
+export type StopReason = 'target' | 'emergency' | 'debug';
+
+export type Wake = {
+  /** Null if the alarm rang before alarms had ids. */
+  alarmId: string | null;
+  startedAt: number;
+  stoppedAt: number;
+  reason: StopReason;
+};
+
 export type PermissionStatus = {
   notifications: boolean;
   exactAlarms: boolean;
@@ -56,6 +79,9 @@ type AltitudeAlarmNative = {
   deleteAlarm(id: string): Promise<void>;
   /** When an alarm saved at `nowMs` would first ring (ms). Same rule as saveAlarm. */
   previewTrigger(hour: number, minute: number, days: DayMask, nowMs: number): number;
+  getStreak(): Streak;
+  /** Every real alarm that rang (test rings aren't logged), oldest first. */
+  getWakeLog(): Wake[];
   startTestRing(floorDiffMeters: number, cooldownSeconds: number): Promise<void>;
   getRingingStatus(): RingingStatus;
   openRingingScreen(): void;

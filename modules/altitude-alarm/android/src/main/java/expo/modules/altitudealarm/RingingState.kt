@@ -14,8 +14,10 @@ object RingingState {
     val requiredMeters: Float = 0f,
     /** Non-null while the user is at the target and the cooldown is counting down. */
     val cooldownLeftMs: Long? = null,
-    /** Why ringing last ended: "target", "emergency" or null. */
+    /** Why ringing last ended: AlarmStore.STOP_TARGET, STOP_EMERGENCY, STOP_DEBUG, or null. */
     val lastStopReason: String? = null,
+    /** Whether the ringing that last ended was a test ring. */
+    val lastWasTest: Boolean = false,
   )
 
   @Volatile

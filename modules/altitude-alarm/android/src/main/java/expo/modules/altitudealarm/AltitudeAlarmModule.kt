@@ -75,6 +75,29 @@ class AltitudeAlarmModule : Module() {
       AlarmScheduler.nextOccurrence(hour, minute, days, nowMs.toLong(), includeCurrentMinute = true).toDouble()
     }
 
+    /** The wake-up streak (cheap: recomputed only when the history changes). */
+    Function("getStreak") {
+      val s = Streaks.current(context)
+      mapOf(
+        "current" to s.current,
+        "best" to s.best,
+        "today" to s.today?.name?.lowercase(),
+        "daysWithAlarms" to s.daysWithAlarms,
+      )
+    }
+
+    /** Every logged wake-up, oldest first. */
+    Function("getWakeLog") {
+      AlarmStore(context).loadWakes().map {
+        mapOf(
+          "alarmId" to it.alarmId,
+          "startedAt" to it.startedAt.toDouble(),
+          "stoppedAt" to it.stoppedAt.toDouble(),
+          "reason" to it.reason,
+        )
+      }
+    }
+
     /** Start ringing right now without touching the alarms. */
     AsyncFunction("startTestRing") { floorDiffMeters: Double, cooldownSeconds: Int ->
       RingingService.start(context, floorDiffMeters.toFloat(), cooldownSeconds, isTest = true)
@@ -97,7 +120,7 @@ class AltitudeAlarmModule : Module() {
     /** Debug builds only: stop ringing immediately. */
     Function("debugStopRinging") {
       if (!RingingActivity.isDebuggable(context)) throw IllegalStateException("Only available in debug builds")
-      RingingService.emergencyStop(context, reason = "debug")
+      RingingService.emergencyStop(context, reason = AlarmStore.STOP_DEBUG)
     }
 
     Function("openRingingScreen") {

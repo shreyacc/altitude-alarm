@@ -160,6 +160,36 @@ class AlarmStore(context: Context) {
     prefs.edit().putBoolean("ring_active", false).remove("ring_base").remove("ring_alarm").commit()
   }
 
+  // ---- Wake-up history: one entry per real alarm that rang (test rings aren't logged) ----
+
+  data class Wake(
+    /** The alarm that rang; null if it was deleted or rang before alarms had ids. */
+    val alarmId: String?,
+    val startedAt: Long,
+    val stoppedAt: Long,
+    /** How it stopped: [STOP_TARGET], [STOP_EMERGENCY] or [STOP_DEBUG]. */
+    val reason: String,
+  )
+
+  /** The stored history as kept by SharedPreferences (cheap to compare for changes). */
+  fun loadWakesRaw(): String? = prefs.getString(KEY_WAKES, null)
+
+  fun loadWakes(): List<Wake> = parseWakes(loadWakesRaw())
+
+  fun appendWake(w: Wake) {
+    val arr = JSONArray()
+    (loadWakes() + w).takeLast(MAX_WAKES).forEach {
+      arr.put(
+        JSONObject()
+          .put("alarm", it.alarmId ?: JSONObject.NULL)
+          .put("start", it.startedAt)
+          .put("stop", it.stoppedAt)
+          .put("reason", it.reason)
+      )
+    }
+    prefs.edit().putString(KEY_WAKES, arr.toString()).commit()
+  }
+
   // ---- Volume to restore after ringing ----
 
   fun saveOriginalVolume(v: Int) {
@@ -176,7 +206,34 @@ class AlarmStore(context: Context) {
   companion object {
     private const val TAG = "AltitudeAlarm"
     private const val KEY_ALARMS = "alarms_v2"
+    private const val KEY_WAKES = "wakes_v1"
+    /** About two years of daily alarms. */
+    private const val MAX_WAKES = 1000
     /** Every day of the week, in the [Alarm.days] bit mask. */
     const val ALL_DAYS = 0x7F
+
+    const val STOP_TARGET = "target"
+    const val STOP_EMERGENCY = "emergency"
+    /** Debug builds' instant stop button. */
+    const val STOP_DEBUG = "debug"
+
+    fun parseWakes(raw: String?): List<Wake> {
+      if (raw == null) return emptyList()
+      return try {
+        val arr = JSONArray(raw)
+        (0 until arr.length()).map { i ->
+          val o = arr.getJSONObject(i)
+          Wake(
+            alarmId = if (o.isNull("alarm")) null else o.getString("alarm"),
+            startedAt = o.getLong("start"),
+            stoppedAt = o.getLong("stop"),
+            reason = o.getString("reason"),
+          )
+        }
+      } catch (e: Exception) {
+        Log.w(TAG, "Wake-up history unreadable", e)
+        emptyList()
+      }
+    }
   }
 }

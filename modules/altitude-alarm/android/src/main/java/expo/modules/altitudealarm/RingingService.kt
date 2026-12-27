@@ -56,7 +56,7 @@ class RingingService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_EMERGENCY_STOP -> {
-        finishRinging(reason = intent.getStringExtra(EXTRA_REASON) ?: "emergency")
+        finishRinging(reason = intent.getStringExtra(EXTRA_REASON) ?: AlarmStore.STOP_EMERGENCY)
         return START_NOT_STICKY
       }
       ACTION_REPOST -> {
@@ -110,7 +110,7 @@ class RingingService : Service() {
       onUpdate = { progress, required, left ->
         RingingState.update { it.copy(progressMeters = progress, requiredMeters = required, cooldownLeftMs = left) }
       },
-      onReached = { handler.post { finishRinging(reason = "target") } },
+      onReached = { handler.post { finishRinging(reason = AlarmStore.STOP_TARGET) } },
     )
     detector = d
     RingingState.update {
@@ -156,12 +156,19 @@ class RingingService : Service() {
     val s = RingingState.status
     Log.i(TAG, "Ringing stopped: reason=$reason progress=${s.progressMeters}m required=${s.requiredMeters}m")
     // The alarm itself already moved on to its next ring when it fired (AlarmScheduler.onFired).
+    val ringing = store.loadRinging()
     store.clearRinging()
     if (running) teardown()
     // Also covers a session whose process was killed (force-stop, crash) before it could restore.
     restoreVolume()
 
-    RingingState.update { RingingState.Status(active = false, lastStopReason = reason) }
+    // Logged before the alarm screen hears that ringing stopped, so it shows the new streak.
+    if (ringing != null && !ringing.isTest) {
+      store.appendWake(AlarmStore.Wake(ringing.alarmId, ringing.startedAt, System.currentTimeMillis(), reason))
+    }
+    RingingState.update {
+      RingingState.Status(active = false, lastStopReason = reason, lastWasTest = ringing?.isTest ?: false)
+    }
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
@@ -328,7 +335,7 @@ class RingingService : Service() {
 
     private const val EXTRA_REASON = "reason"
 
-    fun emergencyStop(context: Context, reason: String = "emergency") {
+    fun emergencyStop(context: Context, reason: String = AlarmStore.STOP_EMERGENCY) {
       context.startService(
         Intent(context, RingingService::class.java)
           .setAction(ACTION_EMERGENCY_STOP)
