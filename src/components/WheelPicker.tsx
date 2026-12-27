@@ -11,7 +11,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 
-import { WheelSound } from '../modules/altitude-alarm';
+import { WheelSound } from '../../modules/altitude-alarm';
 
 /**
  * Row height. Android snaps to a whole number of physical pixels (it truncates the interval), so a

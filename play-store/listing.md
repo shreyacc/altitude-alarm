@@ -15,20 +15,27 @@ Can't stop hitting snooze? Altitude Alarm is an alarm clock you can't switch off
 HOW IT WORKS
 Your phone's barometer measures air pressure, which changes slightly as you go up or down. Altitude Alarm uses it to tell when you've reached the floor you chose.
 
-1. Stand where you sleep and tap Record next to "Start altitude".
-2. Walk to the floor where the alarm should stop, for example the kitchen downstairs, and tap Record next to "Target altitude".
-3. Pick a wake-up time and a cooldown, then tap Set alarm.
+1. Tap Add alarm, pick a wake-up time and the days it repeats on.
+2. Stand where you sleep and tap Record next to "Where you sleep".
+3. Walk to the floor where the alarm should stop, for example the kitchen downstairs, and tap Record next to "Where to walk to".
+4. Pick a cooldown and tap Save.
 
 When the alarm rings, walk to your target floor. The alarm screen shows how far you've gone. Once you're there, stay for the cooldown and the alarm stops.
 
 FEATURES
-• Rings at the exact time you set, once or every day
+• Rings at the exact time you set: once, or on the days of the week you pick
 • Shows the alarm over the lock screen
-• Keeps ringing if the phone restarts, and keeps your alarm set after a restart
+• Keeps ringing if the phone restarts, and keeps your alarms set after a restart
 • Works going downstairs or upstairs
 • Cooldown from 1 to 20 seconds, so just passing the target floor doesn't count
-• "Test: ring now" to try it out before you rely on it
+• "Test ring" to try it out before you rely on it
 • Emergency stop: if you really can't get to the floor, tap Emergency stop, wait 60 seconds, then tap it again
+
+ALTITUDE ALARM PRO (optional, by subscription or a one-time purchase)
+• More alarms, each with its own time, days and floors
+<!-- Add each Pro feature here only once it is in the released app. Keep it in step with FEATURES in src/app/pro.tsx. -->
+
+The free version has one alarm, with every feature above.
 
 GOOD TO KNOW
 • Your phone needs a barometer (air pressure sensor). Google Play only offers the app on phones that have one.
@@ -38,6 +45,7 @@ GOOD TO KNOW
 
 PRIVACY
 No accounts, no ads, no tracking. The app doesn't collect or share any data: your altitudes and alarm settings stay on your phone.
+<!-- Before the first release with Pro, replace the paragraph above: purchases go through Google Play and RevenueCat (see pro-setup.md, Part 3). For example: "No accounts, no ads, no tracking. Your altitudes and alarm settings stay on your phone. If you buy Pro, Google Play handles the payment and RevenueCat, our purchase service, keeps a record of it under a random ID." -->
 
 ## Release notes for version 1.0.0 (500 characters max)
 

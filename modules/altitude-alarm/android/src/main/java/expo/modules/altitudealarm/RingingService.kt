@@ -155,22 +155,11 @@ class RingingService : Service() {
   private fun finishRinging(reason: String) {
     val s = RingingState.status
     Log.i(TAG, "Ringing stopped: reason=$reason progress=${s.progressMeters}m required=${s.requiredMeters}m")
-    val ringing = store.loadRinging()
+    // The alarm itself already moved on to its next ring when it fired (AlarmScheduler.onFired).
     store.clearRinging()
     if (running) teardown()
     // Also covers a session whose process was killed (force-stop, crash) before it could restore.
     restoreVolume()
-
-    if (ringing != null && !ringing.isTest) {
-      val alarm = store.loadAlarm()
-      if (alarm != null) {
-        if (alarm.repeatDaily) {
-          try { AlarmScheduler.schedule(this, alarm) } catch (e: Exception) { Log.w(TAG, "Reschedule failed", e) }
-        } else {
-          store.clearAlarm()
-        }
-      }
-    }
 
     RingingState.update { RingingState.Status(active = false, lastStopReason = reason) }
     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -318,7 +307,7 @@ class RingingService : Service() {
     const val ACTION_REPOST = "expo.modules.altitudealarm.REPOST"
 
     /** Begin a new ringing session (scheduled alarm or test). */
-    fun start(context: Context, floorDiffMeters: Float, cooldownSeconds: Int, isTest: Boolean) {
+    fun start(context: Context, floorDiffMeters: Float, cooldownSeconds: Int, isTest: Boolean, alarmId: String? = null) {
       AlarmStore(context).saveRinging(
         AlarmStore.Ringing(
           floorDiffMeters = floorDiffMeters,
@@ -326,6 +315,7 @@ class RingingService : Service() {
           isTest = isTest,
           basePressure = null,
           startedAt = System.currentTimeMillis(),
+          alarmId = alarmId,
         )
       )
       resume(context)

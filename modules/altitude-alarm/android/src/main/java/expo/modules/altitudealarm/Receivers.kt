@@ -4,25 +4,35 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Fired by AlarmManager at the scheduled time. */
+/** Fired by AlarmManager at the earliest alarm's time. */
 class AlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    val alarm = AlarmStore(context).loadAlarm() ?: return
-    RingingService.start(context, alarm.floorDiffMeters, alarm.cooldownSeconds, isTest = false)
+    val alarm = AlarmScheduler.onFired(context) ?: return
+    ring(context, alarm)
+  }
+
+  companion object {
+    /**
+     * Rings [alarm] unless a real alarm is already ringing: that one still has to be walked off,
+     * and it stops both. A test ring gives way to the real alarm.
+     */
+    fun ring(context: Context, alarm: AlarmStore.Alarm) {
+      val current = AlarmStore(context).loadRinging()
+      if (current != null && !current.isTest) return
+      RingingService.start(context, alarm.floorDiffMeters, alarm.cooldownSeconds, isTest = false, alarmId = alarm.id)
+    }
   }
 }
 
 /**
- * After a reboot: if the alarm was ringing when the phone went off, ring again immediately.
- * Otherwise re-register the scheduled alarm (AlarmManager forgets alarms on reboot).
+ * After a reboot, an app update or a clock change. If an alarm was ringing when the phone went
+ * off, ring again straight away. Then register the next alarm again (AlarmManager forgets alarms
+ * on reboot) and ring one that was missed while the phone was off.
  */
 class BootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    val store = AlarmStore(context)
-    if (store.loadRinging() != null) {
-      RingingService.resume(context)
-    } else {
-      AlarmScheduler.restore(context)
-    }
+    if (AlarmStore(context).loadRinging() != null) RingingService.resume(context)
+    val missed = AlarmScheduler.restore(context) ?: return
+    AlarmReceiver.ring(context, missed)
   }
 }

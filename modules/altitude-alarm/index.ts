@@ -2,18 +2,34 @@ import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ComponentType } from 'react';
 import { View, type ViewProps } from 'react-native';
 
-export type ScheduledAlarm = {
+/** Weekday bits: bit 0 = Sunday … bit 6 = Saturday. 0 means the alarm rings once. */
+export type DayMask = number;
+
+export type AlarmInput = {
+  /** Leave out for a new alarm. */
+  id?: string;
   hour: number;
   minute: number;
-  /** Target altitude minus start altitude, in metres. Negative = go down. */
+  days: DayMask;
+  /** Target altitude minus start altitude, in metres. Negative = go down. Never 0. */
   floorDiffMeters: number;
   cooldownSeconds: number;
-  repeatDaily: boolean;
+  enabled: boolean;
+  /** JSON the app keeps with the alarm (the recorded altitudes). Not read natively. */
+  extra: string;
+};
+
+export type Alarm = Required<AlarmInput> & {
+  /** When it rings next (ms since epoch); 0 when it's off. */
   nextTriggerAt: number;
+  createdAt: number;
 };
 
 export type RingingStatus = {
   active: boolean;
+  /** The alarm that is ringing; null for a test ring. */
+  alarmId: string | null;
+  isTest: boolean;
   progressMeters: number;
   requiredMeters: number;
   cooldownLeftMs: number | null;
@@ -28,17 +44,18 @@ export type PermissionStatus = {
 
 type AltitudeAlarmNative = {
   hasBarometer(): boolean;
-  scheduleAlarm(
-    hour: number,
-    minute: number,
-    floorDiffMeters: number,
-    cooldownSeconds: number,
-    repeatDaily: boolean,
-  ): Promise<number>;
-  cancelAlarm(): Promise<void>;
-  /** When an alarm set at `nowMs` for hour:minute would first ring (ms). Same rule as scheduleAlarm. */
-  previewTrigger(hour: number, minute: number, nowMs: number): number;
-  getAlarm(): ScheduledAlarm | null;
+  /** Every alarm, oldest first. */
+  getAlarms(): Alarm[];
+  /**
+   * Adds an alarm (no id) or replaces the one with that id and registers its next ring. Rejects
+   * when exact alarms aren't allowed. Resolves with the alarm as saved.
+   */
+  saveAlarm(alarm: AlarmInput): Promise<Alarm>;
+  /** Resolves with the alarm, or null if it no longer exists. */
+  setAlarmEnabled(id: string, enabled: boolean): Promise<Alarm | null>;
+  deleteAlarm(id: string): Promise<void>;
+  /** When an alarm saved at `nowMs` would first ring (ms). Same rule as saveAlarm. */
+  previewTrigger(hour: number, minute: number, days: DayMask, nowMs: number): number;
   startTestRing(floorDiffMeters: number, cooldownSeconds: number): Promise<void>;
   getRingingStatus(): RingingStatus;
   openRingingScreen(): void;

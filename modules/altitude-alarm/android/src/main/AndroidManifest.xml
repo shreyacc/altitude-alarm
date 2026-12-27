@@ -47,7 +47,7 @@
       android:exported="false"
       android:excludeFromRecents="true"
       android:launchMode="singleTask"
-      android:taskAffinity="expo.modules.altitudealarm.ringing"
+      android:taskAffinity="${applicationId}.ringing"
       android:showWhenLocked="true"
       android:turnScreenOn="true"
       android:screenOrientation="portrait"

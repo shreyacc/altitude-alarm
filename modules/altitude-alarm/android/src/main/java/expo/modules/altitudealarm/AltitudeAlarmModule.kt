@@ -11,6 +11,9 @@ import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
+import java.util.UUID
 
 class AltitudeAlarmModule : Module() {
 
@@ -24,49 +27,66 @@ class AltitudeAlarmModule : Module() {
       context.getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_PRESSURE) != null
     }
 
+    /** Every alarm, oldest first. */
+    Function("getAlarms") {
+      AlarmStore(context).loadAlarms().map { it.toMap() }
+    }
+
     /**
-     * Schedules the alarm. floorDiffMeters = target altitude - start altitude. Returns trigger time
-     * (ms). A time later today rings today; the current minute rings right away.
+     * Adds an alarm (no id) or replaces the one with that id, and registers the next ring.
+     * floorDiffMeters = target altitude - start altitude. A time later today rings today; the
+     * current minute rings right away. Returns the alarm as saved.
      */
-    AsyncFunction("scheduleAlarm") { hour: Int, minute: Int, floorDiffMeters: Double, cooldownSeconds: Int, repeatDaily: Boolean ->
-      AlarmScheduler.schedule(
+    AsyncFunction("saveAlarm") { input: AlarmInput ->
+      require(input.hour in 0..23 && input.minute in 0..59) { "Invalid time ${input.hour}:${input.minute}" }
+      require(input.days in 0..AlarmStore.ALL_DAYS) { "Invalid days ${input.days}" }
+      require(input.cooldownSeconds in 0..3600) { "Invalid cooldown ${input.cooldownSeconds}" }
+      require(input.floorDiffMeters.isFinite() && input.floorDiffMeters != 0.0) { "Invalid altitude difference" }
+      val existing = input.id?.let { AlarmStore(context).findAlarm(it) }
+      AlarmScheduler.save(
         context,
-        AlarmStore.Alarm(hour, minute, floorDiffMeters.toFloat(), cooldownSeconds, repeatDaily, 0L),
-        includeCurrentMinute = true,
-      ).toDouble()
+        AlarmStore.Alarm(
+          id = existing?.id ?: UUID.randomUUID().toString(),
+          hour = input.hour,
+          minute = input.minute,
+          days = input.days,
+          floorDiffMeters = input.floorDiffMeters.toFloat(),
+          cooldownSeconds = input.cooldownSeconds,
+          enabled = input.enabled,
+          nextTriggerAt = 0L,
+          extra = input.extra,
+          createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+        ),
+      ).toMap()
     }
 
-    /** When an alarm set at nowMs for hour:minute would first ring (same rule as scheduleAlarm). */
-    Function("previewTrigger") { hour: Int, minute: Int, nowMs: Double ->
-      AlarmScheduler.nextOccurrence(hour, minute, nowMs.toLong(), includeCurrentMinute = true).toDouble()
+    /** Turns an alarm on (from its next time) or off. Returns it, or null if it no longer exists. */
+    AsyncFunction("setAlarmEnabled") { id: String, enabled: Boolean ->
+      val a = AlarmStore(context).findAlarm(id) ?: return@AsyncFunction null
+      AlarmScheduler.save(context, a.copy(enabled = enabled)).toMap()
     }
 
-    AsyncFunction("cancelAlarm") {
-      AlarmScheduler.cancel(context)
+    AsyncFunction("deleteAlarm") { id: String ->
+      AlarmScheduler.delete(context, id)
     }
 
-    Function("getAlarm") {
-      val a = AlarmStore(context).loadAlarm() ?: return@Function null
-      mapOf(
-        "hour" to a.hour,
-        "minute" to a.minute,
-        "floorDiffMeters" to a.floorDiffMeters.toDouble(),
-        "cooldownSeconds" to a.cooldownSeconds,
-        "repeatDaily" to a.repeatDaily,
-        "nextTriggerAt" to a.nextTriggerAt.toDouble(),
-      )
+    /** When an alarm saved at nowMs would first ring (the same rule as saveAlarm). */
+    Function("previewTrigger") { hour: Int, minute: Int, days: Int, nowMs: Double ->
+      AlarmScheduler.nextOccurrence(hour, minute, days, nowMs.toLong(), includeCurrentMinute = true).toDouble()
     }
 
-    /** Start ringing right now without touching the scheduled alarm. */
+    /** Start ringing right now without touching the alarms. */
     AsyncFunction("startTestRing") { floorDiffMeters: Double, cooldownSeconds: Int ->
       RingingService.start(context, floorDiffMeters.toFloat(), cooldownSeconds, isTest = true)
     }
 
     Function("getRingingStatus") {
       val s = RingingState.status
-      val persisted = AlarmStore(context).loadRinging() != null
+      val persisted = AlarmStore(context).loadRinging()
       mapOf(
-        "active" to (s.active || persisted),
+        "active" to (s.active || persisted != null),
+        "alarmId" to persisted?.alarmId,
+        "isTest" to (persisted?.isTest ?: false),
         "progressMeters" to s.progressMeters.toDouble(),
         "requiredMeters" to s.requiredMeters.toDouble(),
         "cooldownLeftMs" to s.cooldownLeftMs?.toDouble(),
@@ -126,4 +146,32 @@ class AltitudeAlarmModule : Module() {
     if (withPackageUri) i.data = Uri.parse("package:${context.packageName}")
     context.startActivity(i)
   }
+
+  private fun AlarmStore.Alarm.toMap() = mapOf(
+    "id" to id,
+    "hour" to hour,
+    "minute" to minute,
+    "days" to days,
+    "floorDiffMeters" to floorDiffMeters.toDouble(),
+    "cooldownSeconds" to cooldownSeconds,
+    "enabled" to enabled,
+    "nextTriggerAt" to nextTriggerAt.toDouble(),
+    "extra" to extra,
+    "createdAt" to createdAt.toDouble(),
+  )
+}
+
+/** An alarm as the app sends it to saveAlarm. */
+class AlarmInput : Record {
+  /** Missing for a new alarm. */
+  @Field val id: String? = null
+  @Field val hour: Int = 7
+  @Field val minute: Int = 0
+  /** Bit 0 = Sunday … bit 6 = Saturday; 0 rings once. */
+  @Field val days: Int = 0
+  @Field val floorDiffMeters: Double = 0.0
+  @Field val cooldownSeconds: Int = 8
+  @Field val enabled: Boolean = true
+  /** JSON the app keeps with the alarm. */
+  @Field val extra: String = ""
 }

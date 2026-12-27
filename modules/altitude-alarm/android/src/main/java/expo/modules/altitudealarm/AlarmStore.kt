@@ -2,9 +2,13 @@ package expo.modules.altitudealarm
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 /**
- * Persists the alarm settings and the "currently ringing" state.
+ * Persists the alarms and the "currently ringing" state.
  * Uses device-protected storage so it can be read right after a reboot,
  * before the user unlocks the phone (LOCKED_BOOT_COMPLETED).
  */
@@ -14,14 +18,23 @@ class AlarmStore(context: Context) {
       .getSharedPreferences("altitude_alarm", Context.MODE_PRIVATE)
 
   data class Alarm(
+    val id: String,
     val hour: Int,
     val minute: Int,
+    /** Weekdays it rings on: bit 0 = Sunday … bit 6 = Saturday. 0 = rings once. */
+    val days: Int,
     /** Signed metres: target altitude minus start altitude. Negative means "go down". */
     val floorDiffMeters: Float,
     val cooldownSeconds: Int,
-    val repeatDaily: Boolean,
+    val enabled: Boolean,
+    /** When it rings next (ms since epoch); 0 when it's off. */
     val nextTriggerAt: Long,
-  )
+    /** JSON the app keeps with the alarm, such as the recorded altitudes. Not read natively. */
+    val extra: String,
+    val createdAt: Long,
+  ) {
+    val repeats: Boolean get() = days != 0
+  }
 
   data class Ringing(
     val floorDiffMeters: Float,
@@ -30,37 +43,88 @@ class AlarmStore(context: Context) {
     /** Pressure (hPa) recorded when ringing started; null until the first readings arrive. */
     val basePressure: Float?,
     val startedAt: Long,
+    /** The alarm that is ringing; null for a test ring. */
+    val alarmId: String?,
   )
 
-  // ---- Scheduled alarm ----
+  // ---- Alarms ----
 
-  fun saveAlarm(alarm: Alarm) {
+  fun loadAlarms(): List<Alarm> {
+    val raw = prefs.getString(KEY_ALARMS, null) ?: return migrateSingleAlarm()
+    return try {
+      val arr = JSONArray(raw)
+      (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }
+    } catch (e: Exception) {
+      Log.w(TAG, "Stored alarms unreadable", e)
+      emptyList()
+    }
+  }
+
+  fun findAlarm(id: String): Alarm? = loadAlarms().firstOrNull { it.id == id }
+
+  /** Synchronous, like the ringing state: a reboot right after a change must see it. */
+  fun saveAlarms(alarms: List<Alarm>) {
+    val arr = JSONArray()
+    alarms.sortedBy { it.createdAt }.forEach { arr.put(toJson(it)) }
+    prefs.edit().putString(KEY_ALARMS, arr.toString()).commit()
+  }
+
+  fun upsertAlarm(alarm: Alarm) = saveAlarms(loadAlarms().filter { it.id != alarm.id } + alarm)
+
+  fun deleteAlarm(id: String) = saveAlarms(loadAlarms().filter { it.id != id })
+
+  /** Version 1 stored a single alarm in separate keys. Turn it into the first alarm of the list. */
+  private fun migrateSingleAlarm(): List<Alarm> {
+    val list = if (prefs.getBoolean("alarm_enabled", false)) {
+      listOf(
+        Alarm(
+          id = UUID.randomUUID().toString(),
+          hour = prefs.getInt("alarm_hour", 7),
+          minute = prefs.getInt("alarm_minute", 0),
+          days = if (prefs.getBoolean("alarm_repeat", false)) ALL_DAYS else 0,
+          floorDiffMeters = prefs.getFloat("alarm_diff", -3f),
+          cooldownSeconds = prefs.getInt("alarm_cooldown", 8),
+          enabled = true,
+          nextTriggerAt = prefs.getLong("alarm_next", 0L),
+          extra = "",
+          createdAt = System.currentTimeMillis(),
+        )
+      )
+    } else {
+      emptyList()
+    }
+    saveAlarms(list)
     prefs.edit()
-      .putBoolean("alarm_enabled", true)
-      .putInt("alarm_hour", alarm.hour)
-      .putInt("alarm_minute", alarm.minute)
-      .putFloat("alarm_diff", alarm.floorDiffMeters)
-      .putInt("alarm_cooldown", alarm.cooldownSeconds)
-      .putBoolean("alarm_repeat", alarm.repeatDaily)
-      .putLong("alarm_next", alarm.nextTriggerAt)
+      .remove("alarm_enabled").remove("alarm_hour").remove("alarm_minute").remove("alarm_diff")
+      .remove("alarm_cooldown").remove("alarm_repeat").remove("alarm_next")
       .apply()
+    return list
   }
 
-  fun loadAlarm(): Alarm? {
-    if (!prefs.getBoolean("alarm_enabled", false)) return null
-    return Alarm(
-      hour = prefs.getInt("alarm_hour", 7),
-      minute = prefs.getInt("alarm_minute", 0),
-      floorDiffMeters = prefs.getFloat("alarm_diff", -3f),
-      cooldownSeconds = prefs.getInt("alarm_cooldown", 8),
-      repeatDaily = prefs.getBoolean("alarm_repeat", false),
-      nextTriggerAt = prefs.getLong("alarm_next", 0L),
-    )
-  }
+  private fun toJson(a: Alarm) = JSONObject()
+    .put("id", a.id)
+    .put("hour", a.hour)
+    .put("minute", a.minute)
+    .put("days", a.days)
+    .put("diff", a.floorDiffMeters.toDouble())
+    .put("cooldown", a.cooldownSeconds)
+    .put("enabled", a.enabled)
+    .put("next", a.nextTriggerAt)
+    .put("extra", a.extra)
+    .put("created", a.createdAt)
 
-  fun clearAlarm() {
-    prefs.edit().putBoolean("alarm_enabled", false).apply()
-  }
+  private fun fromJson(o: JSONObject) = Alarm(
+    id = o.getString("id"),
+    hour = o.getInt("hour"),
+    minute = o.getInt("minute"),
+    days = o.optInt("days", 0),
+    floorDiffMeters = o.getDouble("diff").toFloat(),
+    cooldownSeconds = o.optInt("cooldown", 8),
+    enabled = o.optBoolean("enabled", true),
+    nextTriggerAt = o.optLong("next", 0L),
+    extra = o.optString("extra", ""),
+    createdAt = o.optLong("created", 0L),
+  )
 
   // ---- Ringing state ----
 
@@ -72,6 +136,7 @@ class AlarmStore(context: Context) {
       .putBoolean("ring_test", r.isTest)
       .putLong("ring_started", r.startedAt)
     if (r.basePressure != null) e.putFloat("ring_base", r.basePressure) else e.remove("ring_base")
+    if (r.alarmId != null) e.putString("ring_alarm", r.alarmId) else e.remove("ring_alarm")
     e.commit() // synchronous: must survive an immediate power-off
   }
 
@@ -83,6 +148,7 @@ class AlarmStore(context: Context) {
       isTest = prefs.getBoolean("ring_test", false),
       basePressure = if (prefs.contains("ring_base")) prefs.getFloat("ring_base", 0f) else null,
       startedAt = prefs.getLong("ring_started", 0L),
+      alarmId = prefs.getString("ring_alarm", null),
     )
   }
 
@@ -91,7 +157,7 @@ class AlarmStore(context: Context) {
   }
 
   fun clearRinging() {
-    prefs.edit().putBoolean("ring_active", false).remove("ring_base").commit()
+    prefs.edit().putBoolean("ring_active", false).remove("ring_base").remove("ring_alarm").commit()
   }
 
   // ---- Volume to restore after ringing ----
@@ -105,5 +171,12 @@ class AlarmStore(context: Context) {
     val v = prefs.getInt("orig_volume", 0)
     prefs.edit().remove("orig_volume").apply()
     return v
+  }
+
+  companion object {
+    private const val TAG = "AltitudeAlarm"
+    private const val KEY_ALARMS = "alarms_v2"
+    /** Every day of the week, in the [Alarm.days] bit mask. */
+    const val ALL_DAYS = 0x7F
   }
 }

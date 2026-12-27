@@ -2,6 +2,7 @@
   "expo": {
     "name": "Altitude Alarm",
     "slug": "altitude-alarm",
+    "scheme": "altitudealarm",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -25,6 +26,8 @@
     },
     "plugins": [
       "./plugins/withDirectBootSafeApplication",
+      "./plugins/withDevVariant",
+      "./plugins/withShortCmakeObjectPaths",
       [
         "expo-build-properties",
         {
@@ -40,13 +43,17 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200
         }
-      ]
+      ],
+      "expo-router"
     ],
     "extra": {
       "eas": {
         "projectId": "679ee010-dbe5-437b-9aee-5db23697f763"
       }
     },
-    "owner": "one-more-debug"
+    "owner": "one-more-debug",
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
