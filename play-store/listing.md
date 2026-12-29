@@ -29,10 +29,12 @@ FEATURES
 • Works going downstairs or upstairs
 • Cooldown from 1 to 20 seconds, so just passing the target floor doesn't count
 • "Test ring" to try it out before you rely on it
+• Wake-up streak: see how many days in a row you got up for every alarm
 • Emergency stop: if you really can't get to the floor, tap Emergency stop, wait 60 seconds, then tap it again
 
 ALTITUDE ALARM PRO (optional, by subscription or a one-time purchase)
 • More alarms, each with its own time, days and floors
+• Wake-up stats: how quickly you got out of bed each day, your usual time and your fastest
 <!-- Add each Pro feature here only once it is in the released app. Keep it in step with FEATURES in src/app/pro.tsx. -->
 
 The free version has one alarm, with every feature above.

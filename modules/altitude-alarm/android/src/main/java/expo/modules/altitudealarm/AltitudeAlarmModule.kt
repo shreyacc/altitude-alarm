@@ -94,6 +94,7 @@ class AltitudeAlarmModule : Module() {
           "startedAt" to it.startedAt.toDouble(),
           "stoppedAt" to it.stoppedAt.toDouble(),
           "reason" to it.reason,
+          "cooldownSeconds" to it.cooldownSeconds,
         )
       }
     }

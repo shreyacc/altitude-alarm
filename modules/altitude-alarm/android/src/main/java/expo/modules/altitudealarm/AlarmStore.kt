@@ -169,6 +169,8 @@ class AlarmStore(context: Context) {
     val stoppedAt: Long,
     /** How it stopped: [STOP_TARGET], [STOP_EMERGENCY] or [STOP_DEBUG]. */
     val reason: String,
+    /** The alarm's cooldown, so the time to reach the floor can be told apart; null in early entries. */
+    val cooldownSeconds: Int? = null,
   )
 
   /** The stored history as kept by SharedPreferences (cheap to compare for changes). */
@@ -185,6 +187,7 @@ class AlarmStore(context: Context) {
           .put("start", it.startedAt)
           .put("stop", it.stoppedAt)
           .put("reason", it.reason)
+          .put("cooldown", it.cooldownSeconds ?: JSONObject.NULL)
       )
     }
     prefs.edit().putString(KEY_WAKES, arr.toString()).commit()
@@ -228,6 +231,7 @@ class AlarmStore(context: Context) {
             startedAt = o.getLong("start"),
             stoppedAt = o.getLong("stop"),
             reason = o.getString("reason"),
+            cooldownSeconds = if (o.has("cooldown") && !o.isNull("cooldown")) o.getInt("cooldown") else null,
           )
         }
       } catch (e: Exception) {

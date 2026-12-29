@@ -154,7 +154,13 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {streak && streak.daysWithAlarms > 0 && <StreakCard streak={streak} />}
+        {streak && streak.daysWithAlarms > 0 && (
+          <StreakCard
+            streak={streak}
+            statsLocked={!pro.isPro}
+            onPress={() => router.push(pro.isPro ? '/stats' : '/pro')}
+          />
+        )}
 
         {alarms.length > 0 && (
           <Text style={styles.next}>

@@ -164,7 +164,9 @@ class RingingService : Service() {
 
     // Logged before the alarm screen hears that ringing stopped, so it shows the new streak.
     if (ringing != null && !ringing.isTest) {
-      store.appendWake(AlarmStore.Wake(ringing.alarmId, ringing.startedAt, System.currentTimeMillis(), reason))
+      store.appendWake(
+        AlarmStore.Wake(ringing.alarmId, ringing.startedAt, System.currentTimeMillis(), reason, ringing.cooldownSeconds)
+      )
     }
     RingingState.update {
       RingingState.Status(active = false, lastStopReason = reason, lastWasTest = ringing?.isTest ?: false)

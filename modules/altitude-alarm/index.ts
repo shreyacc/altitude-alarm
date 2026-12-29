@@ -57,6 +57,8 @@ export type Wake = {
   startedAt: number;
   stoppedAt: number;
   reason: StopReason;
+  /** The alarm's cooldown when it rang; null in entries logged before this was recorded. */
+  cooldownSeconds: number | null;
 };
 
 export type PermissionStatus = {
