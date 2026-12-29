@@ -99,6 +99,23 @@ class AltitudeAlarmModule : Module() {
       }
     }
 
+    // ---- Morning quotes ----
+
+    Function("getQuotePacks") {
+      Quotes.packs(context).map {
+        mapOf("id" to it.id, "name" to it.name, "description" to it.description, "pro" to it.pro, "quotes" to it.quotes)
+      }
+    }
+
+    Function("getEnabledQuotePacks") {
+      Quotes.enabledPackIds(context)
+    }
+
+    /** The packs to show quotes from; unknown ids are dropped, and an empty list turns quotes off. */
+    Function("setEnabledQuotePacks") { ids: List<String> ->
+      Quotes.setEnabledPackIds(context, ids)
+    }
+
     /** Start ringing right now without touching the alarms. */
     AsyncFunction("startTestRing") { floorDiffMeters: Double, cooldownSeconds: Int ->
       RingingService.start(context, floorDiffMeters.toFloat(), cooldownSeconds, isTest = true)

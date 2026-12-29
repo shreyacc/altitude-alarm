@@ -230,6 +230,17 @@ class RingingActivity : Activity() {
     if (!wasTest && !reachedFloor && streak.best > 0) {
       root.addView(text("Best so far: ${days(streak.best)}", 18f, color = Color.parseColor("#CFD8DC"), top = 16))
     }
+    // A morning quote for walking it off (a test ring shows one too, as a preview).
+    if (reachedFloor) {
+      Quotes.pick(this)?.let { quote ->
+        root.addView(
+          text("\u201C$quote\u201D", 22f, top = 48).apply {
+            setTypeface(typeface, Typeface.ITALIC)
+            setLineSpacing(0f, 1.15f)
+          }
+        )
+      }
+    }
     root.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f))
     val close = Button(this).apply {
       text = "Done"

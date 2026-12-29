@@ -61,6 +61,15 @@ export type Wake = {
   cooldownSeconds: number | null;
 };
 
+export type QuotePack = {
+  id: string;
+  name: string;
+  description: string;
+  /** Only with Pro. */
+  pro: boolean;
+  quotes: string[];
+};
+
 export type PermissionStatus = {
   notifications: boolean;
   exactAlarms: boolean;
@@ -84,6 +93,11 @@ type AltitudeAlarmNative = {
   getStreak(): Streak;
   /** Every real alarm that rang (test rings aren't logged), oldest first. */
   getWakeLog(): Wake[];
+  /** Every quote pack in the app, free and Pro. */
+  getQuotePacks(): QuotePack[];
+  /** The packs quotes are drawn from when an alarm is walked off. Empty means quotes are off. */
+  getEnabledQuotePacks(): string[];
+  setEnabledQuotePacks(ids: string[]): void;
   startTestRing(floorDiffMeters: number, cooldownSeconds: number): Promise<void>;
   getRingingStatus(): RingingStatus;
   openRingingScreen(): void;

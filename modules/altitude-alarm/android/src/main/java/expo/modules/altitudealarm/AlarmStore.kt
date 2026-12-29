@@ -193,6 +193,29 @@ class AlarmStore(context: Context) {
     prefs.edit().putString(KEY_WAKES, arr.toString()).commit()
   }
 
+  // ---- Morning quotes ----
+
+  /** The quote packs switched on; null until the user changes them (then the free pack is on). */
+  var quotePacks: List<String>?
+    get() = prefs.getString(KEY_QUOTE_PACKS, null)?.let { jsonStrings(it) }
+    set(v) {
+      prefs.edit().apply { if (v == null) remove(KEY_QUOTE_PACKS) else putString(KEY_QUOTE_PACKS, JSONArray(v).toString()) }.apply()
+    }
+
+  /** Recently shown quotes ("pack:index"), so the same line doesn't come back too soon. */
+  var recentQuotes: List<String>
+    get() = prefs.getString(KEY_RECENT_QUOTES, null)?.let { jsonStrings(it) } ?: emptyList()
+    set(v) {
+      prefs.edit().putString(KEY_RECENT_QUOTES, JSONArray(v).toString()).apply()
+    }
+
+  private fun jsonStrings(raw: String): List<String> = try {
+    val arr = JSONArray(raw)
+    (0 until arr.length()).map { arr.getString(it) }
+  } catch (e: Exception) {
+    emptyList()
+  }
+
   // ---- Volume to restore after ringing ----
 
   fun saveOriginalVolume(v: Int) {
@@ -210,6 +233,8 @@ class AlarmStore(context: Context) {
     private const val TAG = "AltitudeAlarm"
     private const val KEY_ALARMS = "alarms_v2"
     private const val KEY_WAKES = "wakes_v1"
+    private const val KEY_QUOTE_PACKS = "quote_packs"
+    private const val KEY_RECENT_QUOTES = "quote_recent"
     /** About two years of daily alarms. */
     private const val MAX_WAKES = 1000
     /** Every day of the week, in the [Alarm.days] bit mask. */

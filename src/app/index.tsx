@@ -22,6 +22,7 @@ import { ensureNotificationPermission } from '@/lib/permissions';
 import { formatClock, formatDays, formatIn, formatTrigger } from '@/lib/time';
 import { announceNextRing } from '@/lib/toast';
 import { FREE_ALARM_LIMIT, usePro } from '@/pro/ProProvider';
+import { useFreeLimits } from '@/pro/useFreeLimits';
 import AltitudeAlarm, {
   type Alarm,
   type PermissionStatus,
@@ -59,15 +60,7 @@ export default function HomeScreen() {
   // Straight away when coming back from the alarm editor.
   useFocusEffect(refresh);
 
-  // Pro ended (or was refunded): keep the alarms, but only the oldest one that is on stays on.
-  useEffect(() => {
-    if (!AltitudeAlarm || !pro.knowsEntitlement || pro.isPro) return;
-    const over = alarms.filter((a) => a.enabled).slice(FREE_ALARM_LIMIT);
-    if (over.length === 0) return;
-    Promise.all(over.map((a) => AltitudeAlarm!.setAlarmEnabled(a.id, false)))
-      .catch((e) => console.warn('Could not turn off alarms over the free limit', e))
-      .finally(refresh);
-  }, [alarms, pro.isPro, pro.knowsEntitlement, refresh]);
+  useFreeLimits(alarms, refresh);
 
   const addAlarm = () => {
     if (!pro.isPro && alarms.length >= FREE_ALARM_LIMIT) router.push('/pro');
@@ -203,6 +196,19 @@ export default function HomeScreen() {
           onPress={addAlarm}
           disabled={!AltitudeAlarm}
         />
+
+        {AltitudeAlarm && (
+          <Pressable
+            onPress={() => router.push('/quotes')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.card, styles.linkRow, pressed && { opacity: 0.7 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>Morning quotes</Text>
+              <Text style={styles.muted}>Shown when you reach your floor</Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );
@@ -276,4 +282,6 @@ const styles = StyleSheet.create({
   alarmTime: { fontSize: 30, fontWeight: '600', color: colors.text },
   off: { color: '#9AA3AD' },
   permRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  chevron: { fontSize: 26, color: colors.primary, fontWeight: '600' },
 });
