@@ -15,6 +15,7 @@ import Purchases, { type PurchasesPackage } from 'react-native-purchases';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PLAY_SUBSCRIPTIONS_URL, PRIVACY_POLICY_URL } from '@/pro/config';
+import { ownedLine } from '@/pro/owned';
 import { usePro } from '@/pro/ProProvider';
 
 /** What Pro includes. Keep this in step with the features the app actually has. */
@@ -134,10 +135,17 @@ export default function ProScreen() {
 
         {hasRealPro ? (
           <View style={styles.card}>
-            <Text style={styles.featureName}>You have Pro. Thank you!</Text>
-            <Pressable onPress={() => Linking.openURL(pro.managementURL ?? PLAY_SUBSCRIPTIONS_URL)}>
-              <Text style={styles.link}>Manage subscription</Text>
-            </Pressable>
+            <Text style={styles.featureName}>
+              {pro.owned?.lifetime ? 'You have Pro for life. Thank you!' : 'You have Pro. Thank you!'}
+            </Text>
+            {pro.owned && ownedLine(pro.owned) && (
+              <Text style={pro.owned.billingIssue ? styles.warnText : styles.muted}>{ownedLine(pro.owned)}</Text>
+            )}
+            {(!pro.owned || pro.owned.hasSubscription) && (
+              <Pressable onPress={() => Linking.openURL(pro.managementURL ?? PLAY_SUBSCRIPTIONS_URL)}>
+                <Text style={styles.link}>Manage subscription</Text>
+              </Pressable>
+            )}
           </View>
         ) : pro.status === 'loading' ? (
           <ActivityIndicator style={{ marginVertical: 24 }} color="#0B5CAD" />

@@ -11,6 +11,7 @@ import Purchases, {
 
 import AltitudeAlarm from '../../modules/altitude-alarm';
 import { PRO_ENTITLEMENT, revenueCatKey } from './config';
+import { ownedPro, type OwnedPro } from './owned';
 
 /** 'pending': paid with a delayed method (such as cash); Pro starts once Google Play confirms it. */
 export type PurchaseResult = 'purchased' | 'pending' | 'cancelled';
@@ -31,6 +32,8 @@ type ProContextValue = {
   offering: PurchasesOffering | null;
   /** Where to manage the subscription, when the user has one. */
   managementURL: string | null;
+  /** What the user has bought, or null without a real purchase (pretend Pro included). */
+  owned: OwnedPro | null;
   purchase: (pkg: PurchasesPackage) => Promise<PurchaseResult>;
   /** Restores earlier purchases; resolves to whether the user has Pro afterwards. */
   restore: () => Promise<boolean>;
@@ -149,6 +152,7 @@ export function ProProvider({ children }: { children: ReactNode }) {
       knowsEntitlement,
       offering,
       managementURL: info?.managementURL ?? null,
+      owned: ownedPro(info, PRO_ENTITLEMENT),
       purchase,
       restore,
       reloadOfferings,

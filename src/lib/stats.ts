@@ -100,3 +100,9 @@ export function formatDay(ms: number) {
   const d = new Date(ms);
   return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
+
+/** "27 Dec 2027". */
+export function formatDate(ms: number) {
+  const d = new Date(ms);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
