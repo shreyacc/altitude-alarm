@@ -53,11 +53,13 @@ which any build from now on does.
 
 ## 3. Before releasing Pro
 
-- Update the privacy policy. Purchases go through Google Play, and RevenueCat receives the purchase
-  history together with an anonymous app user ID. The app is set to send RevenueCat no device
-  identifiers.
-- Update the Data safety form to match: see console-answers.md (purchase history and approximate
-  location, collected by RevenueCat as a service provider).
+- Privacy policy: updated in docs/privacy-policy.html (effective 1 January 2027). It covers Google
+  Play and RevenueCat: RevenueCat gets a random app user ID, basic technical details (make and
+  model, Android and app versions, languages, Play country) and the purchase history, and works out
+  the country from the IP address. The app sends it no Android ID or advertising ID.
+  Update it again if the app ever sends RevenueCat anything else.
+- Update the Data safety form to match: see console-answers.md (purchase history, approximate
+  location and the random app user ID, collected by RevenueCat as a service provider).
 - Content rating questionnaire: answer "Yes" to digital purchases (already in console-answers.md).
 - Make sure the feature list on the upgrade screen (`src/app/pro.tsx`) only names features the app
   actually has.

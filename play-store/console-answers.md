@@ -46,9 +46,12 @@ service) keeps a record of them under a random ID. These answers follow RevenueC
   - **Financial info → Purchase history**
   - **Location → Approximate location** (RevenueCat works out the country from the IP address;
     the app never reads the phone's location)
-  - Nothing else. The app sends RevenueCat no device identifiers, no advertising ID, no name or
-    email, and doesn't use RevenueCat's paywalls.
-- For each of those two types:
+  - **Device or other IDs** (the random ID RevenueCat uses in place of an account. RevenueCat's
+    guide lists this only for advertising IDs, but Google counts app-level IDs such as a Firebase
+    installation ID here, so declaring it is the safe choice)
+  - Nothing else. The app sends RevenueCat no advertising ID, no Android ID, no name or email,
+    and doesn't use RevenueCat's paywalls.
+- For each of those three types:
   - Collected: Yes. Shared: No (RevenueCat is a service provider that processes it for the app).
   - Processed ephemerally: No
   - Required or optional: Required (it's how a purchase unlocks Pro)

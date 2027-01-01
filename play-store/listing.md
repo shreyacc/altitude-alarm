@@ -51,8 +51,7 @@ GOOD TO KNOW
 • While the alarm rings, the app turns the alarm volume up to the maximum and puts it back afterwards.
 
 PRIVACY
-No accounts, no ads, no tracking. The app doesn't collect or share any data: your altitudes and alarm settings stay on your phone.
-<!-- Before the first release with Pro, replace the paragraph above: purchases go through Google Play and RevenueCat (see pro-setup.md, Part 3). For example: "No accounts, no ads, no tracking. Your altitudes and alarm settings stay on your phone. If you buy Pro, Google Play handles the payment and RevenueCat, our purchase service, keeps a record of it under a random ID." -->
+No accounts, no ads, no tracking. Your alarms, altitudes and wake-up history stay on your phone. Pro purchases go through Google Play, and RevenueCat, our purchase service, keeps a record of them under a random ID, not your name or email address.
 
 ## Release notes for version 1.0.0 (500 characters max)
 
