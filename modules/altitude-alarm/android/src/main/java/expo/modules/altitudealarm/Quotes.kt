@@ -7,7 +7,8 @@ import org.json.JSONObject
 /**
  * Morning quotes, shown when an alarm is walked off. The packs ship in
  * assets/altitude_alarm_quotes.json (readable before the phone is first unlocked, like the rest
- * of the APK). Which packs are on is stored natively; the app keeps Pro packs off without Pro.
+ * of the APK). Which packs are on is stored natively; the app switches Pro packs off when Pro
+ * ends, and [pick] skips them if that happened while the app was closed.
  */
 object Quotes {
   data class Pack(val id: String, val name: String, val description: String, val pro: Boolean, val quotes: List<String>)
@@ -52,12 +53,17 @@ object Quotes {
    * Remembers it as shown.
    */
   fun pick(context: Context): String? {
-    val enabled = enabledPackIds(context).toSet()
-    val pool = packs(context)
-      .filter { it.id in enabled }
-      .flatMap { p -> p.quotes.mapIndexed { i, text -> "${p.id}:$i" to text } }
-    if (pool.isEmpty()) return null
     val store = AlarmStore(context)
+    val all = packs(context)
+    val ids = enabledPackIds(context).toSet()
+    var enabled = all.filter { it.id in ids }
+    if (!store.proActive && enabled.any { it.pro }) {
+      // Pro ended while the app stayed closed. Like the app does: Pro packs off, and someone who
+      // only had Pro packs gets the free one rather than none.
+      enabled = enabled.filter { !it.pro }.ifEmpty { all.filter { it.id == FREE_PACK } }
+    }
+    val pool = enabled.flatMap { p -> p.quotes.mapIndexed { i, text -> "${p.id}:$i" to text } }
+    if (pool.isEmpty()) return null
     val recent = store.recentQuotes.toSet()
     val (key, text) = pool.filter { it.first !in recent }.ifEmpty { pool }.random()
     // Remember up to three quarters of the pool: enough to avoid repeats, while leaving a choice.

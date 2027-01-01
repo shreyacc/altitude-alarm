@@ -38,15 +38,22 @@ export type RingingStatus = {
 
 /**
  * Days in a row on which every alarm that rang was stopped by walking to the floor. An emergency
- * stop breaks it; days without an alarm don't count either way.
+ * stop breaks it unless a streak freeze (Pro) covered that day; covered days and days without an
+ * alarm don't count either way.
  */
 export type Streak = {
   current: number;
   best: number;
-  /** How today went: 'done', 'broken' (emergency stop), 'skipped' (debug stops only), or null if no alarm rang today. */
-  today: 'done' | 'broken' | 'skipped' | null;
+  /**
+   * How today went: 'done', 'broken' (emergency stop), 'frozen' (emergency stop a streak freeze
+   * covered), 'skipped' (debug stops only), or null if no alarm rang today.
+   */
+  today: 'done' | 'broken' | 'frozen' | 'skipped' | null;
   /** Days on which an alarm rang. 0 means there is no history yet. */
   daysWithAlarms: number;
+  /** Streak freezes left this calendar month. They only work with Pro. */
+  freezesLeft: number;
+  freezesPerMonth: number;
 };
 
 export type StopReason = 'target' | 'emergency' | 'debug';
@@ -91,6 +98,8 @@ type AltitudeAlarmNative = {
   /** When an alarm saved at `nowMs` would first ring (ms). Same rule as saveAlarm. */
   previewTrigger(hour: number, minute: number, days: DayMask, nowMs: number): number;
   getStreak(): Streak;
+  /** Tells native code whether the user has Pro, for streak freezes and Pro quote packs. */
+  setProActive(active: boolean): void;
   /** Every real alarm that rang (test rings aren't logged), oldest first. */
   getWakeLog(): Wake[];
   /** Every quote pack in the app, free and Pro. */

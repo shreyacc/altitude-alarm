@@ -167,6 +167,7 @@ class RingingService : Service() {
       store.appendWake(
         AlarmStore.Wake(ringing.alarmId, ringing.startedAt, System.currentTimeMillis(), reason, ringing.cooldownSeconds)
       )
+      if (reason == AlarmStore.STOP_EMERGENCY) Streaks.freezeIfUseful(this, ringing.startedAt)
     }
     RingingState.update {
       RingingState.Status(active = false, lastStopReason = reason, lastWasTest = ringing?.isTest ?: false)

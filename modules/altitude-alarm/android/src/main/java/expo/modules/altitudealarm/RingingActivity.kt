@@ -180,6 +180,7 @@ class RingingActivity : Activity() {
     val background: String
     val heading: String
     val body: String?
+    val frozen = !wasTest && !reachedFloor && streak.today == Streaks.Day.FROZEN
     when {
       wasTest -> {
         background = "#0B5CAD"
@@ -192,10 +193,24 @@ class RingingActivity : Activity() {
         heading = "You're up!"
         body = null
       }
+      frozen -> {
+        background = "#01579B"
+        heading = "Streak saved"
+        body = "You used the emergency stop, so a streak freeze covered today. " + when (streak.freezesLeft) {
+          0 -> "That was your last one this month."
+          1 -> "You have 1 left this month."
+          else -> "You have ${streak.freezesLeft} left this month."
+        }
+      }
       else -> {
         background = "#37474F"
         heading = "Alarm stopped"
-        body = "You used the emergency stop, so your streak starts again with your next alarm."
+        body = if (AlarmStore(this).proActive && streak.freezesLeft == 0) {
+          "You used the emergency stop and have no streak freezes left this month, so your streak " +
+            "starts again with your next alarm."
+        } else {
+          "You used the emergency stop, so your streak starts again with your next alarm."
+        }
       }
     }
 
@@ -216,9 +231,11 @@ class RingingActivity : Activity() {
       }
 
     root.addView(text(heading, 40f, bold = true))
-    if (!wasTest && reachedFloor) {
+    if (frozen || (!wasTest && reachedFloor)) {
       root.addView(text(streak.current.toString(), 96f, bold = true, top = 24))
       root.addView(text("day streak", 22f))
+    }
+    if (!wasTest && reachedFloor) {
       val best = when {
         streak.best > streak.current -> "Best: ${days(streak.best)}"
         streak.current > 1 -> "Your best streak yet"
@@ -227,7 +244,7 @@ class RingingActivity : Activity() {
       root.addView(text(best, 18f, color = Color.parseColor("#C8E6C9"), top = 16))
     }
     if (body != null) root.addView(text(body, 20f, top = 24))
-    if (!wasTest && !reachedFloor && streak.best > 0) {
+    if (!wasTest && !reachedFloor && !frozen && streak.best > 0) {
       root.addView(text("Best so far: ${days(streak.best)}", 18f, color = Color.parseColor("#CFD8DC"), top = 16))
     }
     // A morning quote for walking it off (a test ring shows one too, as a preview).

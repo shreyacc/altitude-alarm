@@ -83,7 +83,15 @@ class AltitudeAlarmModule : Module() {
         "best" to s.best,
         "today" to s.today?.name?.lowercase(),
         "daysWithAlarms" to s.daysWithAlarms,
+        "freezesLeft" to s.freezesLeft,
+        "freezesPerMonth" to Streaks.FREEZES_PER_MONTH,
       )
+    }
+
+    /** The app tells native code whether the user has Pro (streak freezes, Pro quote packs). */
+    Function("setProActive") { active: Boolean ->
+      val store = AlarmStore(context)
+      if (store.proActive != active) store.proActive = active
     }
 
     /** Every logged wake-up, oldest first. */

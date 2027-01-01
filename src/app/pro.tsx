@@ -23,7 +23,7 @@ const FEATURES = [
   ['Wake-up stats', 'See how quickly you got out of bed, day by day.'],
   ['Your own alarm sound', 'Pick any sound, with volume that rises gently.'],
   ['Alarm screen themes', 'Change how the ringing screen looks.'],
-  ['Quote packs and streak freezes', 'More morning quotes, and keep your streak on a day off.'],
+  ['Quote packs and streak freezes', 'Four more quote packs, and 2 freezes a month that keep your streak after an emergency stop.'],
 ] as const;
 
 const T = Purchases.PACKAGE_TYPE;

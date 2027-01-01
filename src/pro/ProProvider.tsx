@@ -9,6 +9,7 @@ import Purchases, {
   type PurchasesPackage,
 } from 'react-native-purchases';
 
+import AltitudeAlarm from '../../modules/altitude-alarm';
 import { PRO_ENTITLEMENT, revenueCatKey } from './config';
 
 /** 'pending': paid with a delayed method (such as cash); Pro starts once Google Play confirms it. */
@@ -131,12 +132,21 @@ export function ProProvider({ children }: { children: ReactNode }) {
     AsyncStorage.setItem(DEV_PRETEND_KEY, on ? '1' : '0');
   }, []);
 
+  const isPro = hasPro(info) || (__DEV__ && devPretendPro);
+  const knowsEntitlement = pretendLoaded && (info !== null || (__DEV__ && devPretendPro));
+
+  // The alarm itself runs without the app (streak freezes, Pro quote packs), so it keeps the last
+  // answer we had.
+  useEffect(() => {
+    if (knowsEntitlement) AltitudeAlarm?.setProActive(isPro);
+  }, [isPro, knowsEntitlement]);
+
   const value = useMemo<ProContextValue>(
     () => ({
-      isPro: hasPro(info) || (__DEV__ && devPretendPro),
+      isPro,
       // In dev builds, "pretend Pro" has to be read from storage before isPro means anything.
       status: status === 'ready' && !pretendLoaded ? 'loading' : status,
-      knowsEntitlement: pretendLoaded && (info !== null || (__DEV__ && devPretendPro)),
+      knowsEntitlement,
       offering,
       managementURL: info?.managementURL ?? null,
       purchase,
@@ -145,7 +155,19 @@ export function ProProvider({ children }: { children: ReactNode }) {
       devPretendPro,
       setDevPretendPro,
     }),
-    [info, devPretendPro, pretendLoaded, status, offering, purchase, restore, reloadOfferings, setDevPretendPro],
+    [
+      isPro,
+      knowsEntitlement,
+      info,
+      devPretendPro,
+      pretendLoaded,
+      status,
+      offering,
+      purchase,
+      restore,
+      reloadOfferings,
+      setDevPretendPro,
+    ],
   );
 
   return <ProContext.Provider value={value}>{children}</ProContext.Provider>;

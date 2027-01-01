@@ -150,7 +150,7 @@ export default function HomeScreen() {
         {streak && streak.daysWithAlarms > 0 && (
           <StreakCard
             streak={streak}
-            statsLocked={!pro.isPro}
+            isPro={pro.isPro}
             onPress={() => router.push(pro.isPro ? '/stats' : '/pro')}
           />
         )}

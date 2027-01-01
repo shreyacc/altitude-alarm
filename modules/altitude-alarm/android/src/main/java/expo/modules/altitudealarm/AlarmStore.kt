@@ -209,6 +209,28 @@ class AlarmStore(context: Context) {
       prefs.edit().putString(KEY_RECENT_QUOTES, JSONArray(v).toString()).apply()
     }
 
+  // ---- Pro and streak freezes ----
+
+  /**
+   * Whether the user has Pro, as the app last knew it. Native code can't ask Google Play, so the
+   * app sets this whenever it learns the answer; until then (and if Pro ends while the app stays
+   * closed) the last answer stands.
+   */
+  var proActive: Boolean
+    get() = prefs.getBoolean(KEY_PRO_ACTIVE, false)
+    set(v) {
+      prefs.edit().putBoolean(KEY_PRO_ACTIVE, v).commit()
+    }
+
+  /** Days (ISO dates, yyyy-mm-dd) a streak freeze covered, oldest first. */
+  var frozenDays: List<String>
+    get() = prefs.getString(KEY_FROZEN_DAYS, null)?.let { jsonStrings(it) } ?: emptyList()
+    set(v) {
+      prefs.edit().putString(KEY_FROZEN_DAYS, JSONArray(v.takeLast(MAX_FROZEN_DAYS)).toString()).commit()
+    }
+
+  fun loadFrozenDaysRaw(): String? = prefs.getString(KEY_FROZEN_DAYS, null)
+
   private fun jsonStrings(raw: String): List<String> = try {
     val arr = JSONArray(raw)
     (0 until arr.length()).map { arr.getString(it) }
@@ -235,6 +257,10 @@ class AlarmStore(context: Context) {
     private const val KEY_WAKES = "wakes_v1"
     private const val KEY_QUOTE_PACKS = "quote_packs"
     private const val KEY_RECENT_QUOTES = "quote_recent"
+    private const val KEY_PRO_ACTIVE = "pro_active"
+    private const val KEY_FROZEN_DAYS = "frozen_days"
+    /** Years of freezes at two a month. */
+    private const val MAX_FROZEN_DAYS = 120
     /** About two years of daily alarms. */
     private const val MAX_WAKES = 1000
     /** Every day of the week, in the [Alarm.days] bit mask. */
