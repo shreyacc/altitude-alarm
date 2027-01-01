@@ -1,4 +1,4 @@
-import { Link, router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -100,15 +100,17 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <Text style={styles.h1}>Altitude Alarm</Text>
-          <Link href="/pro" asChild>
-            <Pressable
-              hitSlop={8}
-              style={({ pressed }) => [styles.proPill, pro.isPro && styles.proPillActive, pressed && { opacity: 0.6 }]}>
-              <Text style={[styles.proPillText, pro.isPro && styles.proPillTextActive]}>
-                {pro.isPro ? 'PRO' : 'Get Pro'}
-              </Text>
-            </Pressable>
-          </Link>
+          {/* Not <Link asChild>: it drops a Pressable's function style, and with it the pill. */}
+          <Pressable
+            onPress={() => router.push('/pro')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={pro.isPro ? 'Altitude Alarm Pro' : 'Get Pro'}
+            style={({ pressed }) => [styles.proPill, pro.isPro && styles.proPillActive, pressed && { opacity: 0.6 }]}>
+            <Text style={[styles.proPillText, pro.isPro && styles.proPillTextActive]}>
+              {pro.isPro ? 'PRO' : 'Get Pro'}
+            </Text>
+          </Pressable>
         </View>
         <BarometerCard available={baro.available} pressure={baro.pressure} />
 
@@ -198,16 +200,15 @@ export default function HomeScreen() {
         />
 
         {AltitudeAlarm && (
-          <Pressable
-            onPress={() => router.push('/quotes')}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.card, styles.linkRow, pressed && { opacity: 0.7 }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Morning quotes</Text>
-              <Text style={styles.muted}>Shown when you reach your floor</Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
+          <View style={[styles.card, styles.links]}>
+            <LinkRow
+              title="Morning quotes"
+              detail="Shown when you reach your floor"
+              onPress={() => router.push('/quotes')}
+            />
+            <View style={styles.separator} />
+            <LinkRow title="Alarm screen" detail="How it looks while ringing" onPress={() => router.push('/themes')} />
+          </View>
         )}
       </ScrollView>
     </View>
@@ -239,6 +240,21 @@ function AlarmRow(props: { alarm: Alarm; ringing: boolean; onPress: () => void; 
 /** State updater that keeps the previous value when the new one is equal, so React skips the render. */
 function keepIfSame<T>(next: T) {
   return (prev: T) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
+}
+
+function LinkRow(props: { title: string; detail: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={props.onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.6 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.label}>{props.title}</Text>
+        <Text style={styles.muted}>{props.detail}</Text>
+      </View>
+      <Text style={styles.chevron}>›</Text>
+    </Pressable>
+  );
 }
 
 function PermRow(props: { label: string; onFix: () => void }) {
@@ -282,6 +298,8 @@ const styles = StyleSheet.create({
   alarmTime: { fontSize: 30, fontWeight: '600', color: colors.text },
   off: { color: '#9AA3AD' },
   permRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  linkRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  links: { marginTop: 8, paddingVertical: 4, gap: 0 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   chevron: { fontSize: 26, color: colors.primary, fontWeight: '600' },
 });

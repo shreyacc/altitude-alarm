@@ -37,6 +37,7 @@ ALTITUDE ALARM PRO (optional, by subscription or a one-time purchase)
 • More alarms, each with its own time, days and floors
 • Wake-up stats: how quickly you got out of bed each day, your usual time and your fastest
 • Your own alarm sound: any of the phone's alarm sounds or an audio file, with volume that can start quietly and rise to full
+• Alarm screen themes: Sunrise, Night, Forest and Ocean, each previewed before you choose it
 • Four more quote packs: Get moving, Calm start, Stoic mornings and Just for laughs
 • Streak freezes: two a month. If you have to use the emergency stop, a freeze keeps your streak
 <!-- Add each Pro feature here only once it is in the released app. Keep it in step with FEATURES in src/app/pro.tsx. -->

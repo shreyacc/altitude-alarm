@@ -52,5 +52,14 @@
       android:turnScreenOn="true"
       android:screenOrientation="portrait"
       android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+    <!-- The ringing screen showing a theme, nothing ringing. Its own entry, so it never stands in
+         for the real (singleTask) alarm screen. -->
+    <activity
+      android:name="expo.modules.altitudealarm.RingingPreviewActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:screenOrientation="portrait"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
   </application>
 </manifest>

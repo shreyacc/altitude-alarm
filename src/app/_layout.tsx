@@ -10,6 +10,7 @@ export default function RootLayout() {
         <Stack.Screen name="alarm" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="stats" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="quotes" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="themes" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="pro" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
     </ProProvider>

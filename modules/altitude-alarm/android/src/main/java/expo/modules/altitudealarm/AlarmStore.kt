@@ -250,6 +250,13 @@ class AlarmStore(context: Context) {
 
   fun loadFrozenDaysRaw(): String? = prefs.getString(KEY_FROZEN_DAYS, null)
 
+  /** The ringing screen's look ([Themes] id); null until the user picks one. */
+  var ringTheme: String?
+    get() = prefs.getString(KEY_RING_THEME, null)
+    set(v) {
+      prefs.edit().putString(KEY_RING_THEME, v).apply()
+    }
+
   private fun jsonStrings(raw: String): List<String> = try {
     val arr = JSONArray(raw)
     (0 until arr.length()).map { arr.getString(it) }
@@ -278,6 +285,7 @@ class AlarmStore(context: Context) {
     private const val KEY_RECENT_QUOTES = "quote_recent"
     private const val KEY_PRO_ACTIVE = "pro_active"
     private const val KEY_FROZEN_DAYS = "frozen_days"
+    private const val KEY_RING_THEME = "ring_theme"
     /** Years of freezes at two a month. */
     private const val MAX_FROZEN_DAYS = 120
     /** About two years of daily alarms. */

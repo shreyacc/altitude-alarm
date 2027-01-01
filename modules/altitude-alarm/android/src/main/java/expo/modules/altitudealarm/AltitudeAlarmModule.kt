@@ -141,6 +141,41 @@ class AltitudeAlarmModule : Module() {
       Quotes.setEnabledPackIds(context, ids)
     }
 
+    // ---- Ringing screen themes (all but the default need Pro) ----
+
+    Function("getRingingThemes") {
+      Themes.ALL.map {
+        mapOf(
+          "id" to it.id,
+          "name" to it.name,
+          "pro" to it.pro,
+          "top" to it.top,
+          "bottom" to it.bottom,
+          "text" to it.text,
+          "detail" to it.detail,
+          "accent" to it.accent,
+          "button" to it.button,
+          "buttonText" to it.buttonText,
+        )
+      }
+    }
+
+    /** The theme the user chose (the ringing screen uses the default instead while Pro is off). */
+    Function("getRingingTheme") {
+      Themes.chosenId(context)
+    }
+
+    Function("setRingingTheme") { id: String ->
+      require(Themes.byId(id) != null) { "Unknown theme $id" }
+      AlarmStore(context).ringTheme = id
+    }
+
+    /** Shows the ringing screen in that theme, with sample progress; nothing rings. */
+    Function("previewRingingTheme") { id: String ->
+      require(Themes.byId(id) != null) { "Unknown theme $id" }
+      context.startActivity(RingingActivity.previewIntent(context, id))
+    }
+
     /** Start ringing right now without touching the alarms. The sound and ramp need Pro. */
     AsyncFunction("startTestRing") { floorDiffMeters: Double, cooldownSeconds: Int, sound: String?, rampSeconds: Int? ->
       val pro = AlarmStore(context).proActive

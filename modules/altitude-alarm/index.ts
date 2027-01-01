@@ -86,6 +86,23 @@ export type QuotePack = {
   quotes: string[];
 };
 
+/** A look for the ringing screen. Colours are #RRGGBB. */
+export type RingingTheme = {
+  id: string;
+  name: string;
+  /** Only with Pro. */
+  pro: boolean;
+  /** Background, top to bottom. */
+  top: string;
+  bottom: string;
+  text: string;
+  detail: string;
+  /** Progress bar and the "Stay here" countdown. */
+  accent: string;
+  button: string;
+  buttonText: string;
+};
+
 export type PermissionStatus = {
   notifications: boolean;
   exactAlarms: boolean;
@@ -116,6 +133,12 @@ type AltitudeAlarmNative = {
   /** The packs quotes are drawn from when an alarm is walked off. Empty means quotes are off. */
   getEnabledQuotePacks(): string[];
   setEnabledQuotePacks(ids: string[]): void;
+  getRingingThemes(): RingingTheme[];
+  /** The chosen theme's id. While Pro is off, a Pro theme is kept but the default is shown. */
+  getRingingTheme(): string;
+  setRingingTheme(id: string): void;
+  /** Opens the ringing screen in that theme with sample progress. Nothing rings. */
+  previewRingingTheme(id: string): void;
   /** The sound and ramp only apply with Pro. */
   startTestRing(
     floorDiffMeters: number,

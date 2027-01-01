@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -25,8 +26,10 @@ import kotlin.math.min
  * Full-screen alarm screen, shown over the lock screen. Plain Android views so it opens
  * instantly without starting React Native. It has no dismiss button: the alarm stops when the
  * service sees the target floor. The only way out is the slow emergency override.
+ *
+ * As [RingingPreviewActivity] it shows a theme with sample progress instead, and no alarm rings.
  */
-class RingingActivity : Activity() {
+open class RingingActivity : Activity() {
 
   private lateinit var title: TextView
   private lateinit var detail: TextView
@@ -40,32 +43,43 @@ class RingingActivity : Activity() {
   private var shownRinging = false
   /** Showing the "You're up" screen after the alarm stopped. */
   private var done = false
+  /** Only showing what a theme looks like: nothing is ringing. */
+  private var preview = false
+  private var previewTheme: Themes.Theme? = null
 
   private val listener: (RingingState.Status) -> Unit = { render(it) }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    setShowWhenLocked(true)
-    setTurnScreenOn(true)
-    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    preview = this is RingingPreviewActivity
+    if (preview) {
+      previewTheme = Themes.byId(intent.getStringExtra(EXTRA_THEME)) ?: Themes.current(this)
+    } else {
+      setShowWhenLocked(true)
+      setTurnScreenOn(true)
+      window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       // Swallow back gestures while ringing: leaving this screen doesn't stop the alarm anyway.
       onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-        if (done) finish()
+        if (done || preview) finish()
       }
     }
 
     setContentView(buildLayout())
+    if (preview) {
+      render(RingingState.Status(active = true, baseCaptured = true, progressMeters = 1.2f, requiredMeters = 2.4f))
+    }
   }
 
   override fun onStart() {
     super.onStart()
-    RingingState.addListener(listener)
+    if (!preview) RingingState.addListener(listener)
   }
 
   override fun onStop() {
-    RingingState.removeListener(listener)
+    if (!preview) RingingState.removeListener(listener)
     super.onStop()
   }
 
@@ -73,7 +87,7 @@ class RingingActivity : Activity() {
   @Suppress("DEPRECATION")
   override fun onBackPressed() {
     // Ignored while ringing.
-    if (done) finish()
+    if (done || preview) finish()
   }
 
   private fun render(s: RingingState.Status) {
@@ -122,6 +136,10 @@ class RingingActivity : Activity() {
   // ---- Emergency override: a 60-second wait, then a confirm tap ------------------
 
   private fun onEmergencyClick() {
+    if (preview) {
+      finish()
+      return
+    }
     val deadline = emergencyDeadline
     val now = System.currentTimeMillis()
     if (deadline == null) {
@@ -276,50 +294,79 @@ class RingingActivity : Activity() {
 
   private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+  /** A button in the theme's colours, dimmed while disabled (the emergency countdown). */
+  private fun themedButton(t: Themes.Theme, label: String, onClick: () -> Unit) = Button(this).apply {
+    text = label
+    isAllCaps = false
+    textSize = 17f
+    setTypeface(typeface, Typeface.BOLD)
+    val disabled = intArrayOf(-android.R.attr.state_enabled)
+    val normal = intArrayOf()
+    backgroundTintList = ColorStateList(
+      arrayOf(disabled, normal),
+      intArrayOf(withAlpha(t.color(t.button), 0x99), t.color(t.button)),
+    )
+    setTextColor(
+      ColorStateList(arrayOf(disabled, normal), intArrayOf(withAlpha(t.color(t.buttonText), 0xB3), t.color(t.buttonText)))
+    )
+    setOnClickListener { onClick() }
+  }
+
+  private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+
   private fun buildLayout(): LinearLayout {
+    val t = previewTheme ?: Themes.current(this)
     val root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER
-      setBackgroundColor(Color.parseColor("#B71C1C"))
+      background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(t.color(t.top), t.color(t.bottom)))
       setPadding(dp(32), dp(64), dp(32), dp(48))
     }
     title = TextView(this).apply {
       textSize = 40f
       setTypeface(typeface, Typeface.BOLD)
-      setTextColor(Color.WHITE)
+      setTextColor(t.color(t.text))
       gravity = Gravity.CENTER
       text = "Go downstairs"
     }
     detail = TextView(this).apply {
       textSize = 20f
-      setTextColor(Color.WHITE)
+      setTextColor(t.color(t.detail))
       gravity = Gravity.CENTER
       setPadding(0, dp(24), 0, dp(16))
     }
     progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
       max = 100
       minimumHeight = dp(12)
+      progressTintList = ColorStateList.valueOf(t.color(t.accent))
+      progressBackgroundTintList = ColorStateList.valueOf(withAlpha(t.color(t.accent), 0x59))
     }
     cooldown = TextView(this).apply {
       textSize = 22f
       setTypeface(typeface, Typeface.BOLD)
-      setTextColor(Color.parseColor("#FFF59D"))
+      setTextColor(t.color(t.accent))
       gravity = Gravity.CENTER
       setPadding(0, dp(24), 0, dp(24))
     }
     val spacer = android.view.View(this)
-    emergency = Button(this).apply {
-      text = "Emergency stop"
-      isAllCaps = false
-      setOnClickListener { onEmergencyClick() }
-    }
+    emergency = themedButton(t, if (preview) "Close preview" else "Emergency stop") { onEmergencyClick() }
 
     root.addView(title)
     root.addView(detail)
     root.addView(progress, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)))
     root.addView(cooldown)
     root.addView(spacer, LinearLayout.LayoutParams(0, 0, 1f))
-    if (isDebuggable(this)) {
+    if (preview) {
+      root.addView(
+        TextView(this).apply {
+          text = "Preview: nothing is ringing"
+          textSize = 16f
+          setTextColor(t.color(t.detail))
+          gravity = Gravity.CENTER
+          setPadding(0, 0, 0, dp(16))
+        }
+      )
+    } else if (isDebuggable(this)) {
       // Debug builds only: stop instantly while testing.
       val debugStop = Button(this).apply {
         text = "Stop now (debug · sound muted)"
@@ -343,5 +390,16 @@ class RingingActivity : Activity() {
     fun intent(context: Context): Intent =
       Intent(context, RingingActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+
+    private const val EXTRA_THEME = "theme"
+
+    /** The ringing screen in [themeId], with sample progress and nothing ringing. */
+    fun previewIntent(context: Context, themeId: String): Intent =
+      Intent(context, RingingPreviewActivity::class.java)
+        .putExtra(EXTRA_THEME, themeId)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
   }
 }
+
+/** [RingingActivity] showing a theme with sample progress; nothing rings. See the manifest. */
+class RingingPreviewActivity : RingingActivity()

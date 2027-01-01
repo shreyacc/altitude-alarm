@@ -22,7 +22,7 @@ const FEATURES = [
   ['More alarms', 'Each with its own days, time and target floor.'],
   ['Wake-up stats', 'See how quickly you got out of bed, day by day.'],
   ['Your own alarm sound', 'Pick any sound, with volume that rises gently.'],
-  ['Alarm screen themes', 'Change how the ringing screen looks.'],
+  ['Alarm screen themes', 'Four more looks for the ringing screen: Sunrise, Night, Forest and Ocean.'],
   ['Quote packs and streak freezes', 'Four more quote packs, and 2 freezes a month that keep your streak after an emergency stop.'],
 ] as const;
 
