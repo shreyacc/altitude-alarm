@@ -32,6 +32,12 @@ class AlarmStore(context: Context) {
     /** JSON the app keeps with the alarm, such as the recorded altitudes. Not read natively. */
     val extra: String,
     val createdAt: Long,
+    /** A sound the user picked ([Sounds] id), or null for the phone's alarm sound. Pro. */
+    val sound: String? = null,
+    /** What the user calls that sound. */
+    val soundName: String? = null,
+    /** Seconds over which the volume rises to full; 0 starts at full. Pro. */
+    val rampSeconds: Int = 0,
   ) {
     val repeats: Boolean get() = days != 0
   }
@@ -45,6 +51,9 @@ class AlarmStore(context: Context) {
     val startedAt: Long,
     /** The alarm that is ringing; null for a test ring. */
     val alarmId: String?,
+    /** [Sounds] id, or null for the phone's alarm sound. */
+    val sound: String? = null,
+    val rampSeconds: Int = 0,
   )
 
   // ---- Alarms ----
@@ -112,6 +121,9 @@ class AlarmStore(context: Context) {
     .put("next", a.nextTriggerAt)
     .put("extra", a.extra)
     .put("created", a.createdAt)
+    .put("sound", a.sound ?: JSONObject.NULL)
+    .put("soundName", a.soundName ?: JSONObject.NULL)
+    .put("ramp", a.rampSeconds)
 
   private fun fromJson(o: JSONObject) = Alarm(
     id = o.getString("id"),
@@ -124,6 +136,9 @@ class AlarmStore(context: Context) {
     nextTriggerAt = o.optLong("next", 0L),
     extra = o.optString("extra", ""),
     createdAt = o.optLong("created", 0L),
+    sound = if (o.isNull("sound")) null else o.getString("sound"),
+    soundName = if (o.isNull("soundName")) null else o.getString("soundName"),
+    rampSeconds = o.optInt("ramp", 0),
   )
 
   // ---- Ringing state ----
@@ -137,6 +152,8 @@ class AlarmStore(context: Context) {
       .putLong("ring_started", r.startedAt)
     if (r.basePressure != null) e.putFloat("ring_base", r.basePressure) else e.remove("ring_base")
     if (r.alarmId != null) e.putString("ring_alarm", r.alarmId) else e.remove("ring_alarm")
+    if (r.sound != null) e.putString("ring_sound", r.sound) else e.remove("ring_sound")
+    e.putInt("ring_ramp", r.rampSeconds)
     e.commit() // synchronous: must survive an immediate power-off
   }
 
@@ -149,6 +166,8 @@ class AlarmStore(context: Context) {
       basePressure = if (prefs.contains("ring_base")) prefs.getFloat("ring_base", 0f) else null,
       startedAt = prefs.getLong("ring_started", 0L),
       alarmId = prefs.getString("ring_alarm", null),
+      sound = prefs.getString("ring_sound", null),
+      rampSeconds = prefs.getInt("ring_ramp", 0),
     )
   }
 
@@ -157,7 +176,7 @@ class AlarmStore(context: Context) {
   }
 
   fun clearRinging() {
-    prefs.edit().putBoolean("ring_active", false).remove("ring_base").remove("ring_alarm").commit()
+    prefs.edit().putBoolean("ring_active", false).remove("ring_base").remove("ring_alarm").remove("ring_sound").commit()
   }
 
   // ---- Wake-up history: one entry per real alarm that rang (test rings aren't logged) ----

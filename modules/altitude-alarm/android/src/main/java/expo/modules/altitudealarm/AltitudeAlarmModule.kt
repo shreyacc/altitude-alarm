@@ -1,14 +1,20 @@
 package expo.modules.altitudealarm
 
+import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
@@ -19,6 +25,9 @@ class AltitudeAlarmModule : Module() {
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  /** The sound picker that is open, waiting for its result. */
+  private var pendingSoundPick: Promise? = null
 
   override fun definition() = ModuleDefinition {
     Name("AltitudeAlarm")
@@ -42,8 +51,10 @@ class AltitudeAlarmModule : Module() {
       require(input.days in 0..AlarmStore.ALL_DAYS) { "Invalid days ${input.days}" }
       require(input.cooldownSeconds in 0..3600) { "Invalid cooldown ${input.cooldownSeconds}" }
       require(input.floorDiffMeters.isFinite() && input.floorDiffMeters != 0.0) { "Invalid altitude difference" }
+      require(input.rampSeconds in 0..300) { "Invalid ramp ${input.rampSeconds}" }
+      require(input.sound == null || Sounds.isValidId(input.sound)) { "Invalid sound" }
       val existing = input.id?.let { AlarmStore(context).findAlarm(it) }
-      AlarmScheduler.save(
+      val saved = AlarmScheduler.save(
         context,
         AlarmStore.Alarm(
           id = existing?.id ?: UUID.randomUUID().toString(),
@@ -56,8 +67,13 @@ class AltitudeAlarmModule : Module() {
           nextTriggerAt = 0L,
           extra = input.extra,
           createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+          sound = input.sound,
+          soundName = if (input.sound == null) null else input.soundName,
+          rampSeconds = input.rampSeconds,
         ),
-      ).toMap()
+      )
+      Sounds.cleanup(context)
+      saved.toMap()
     }
 
     /** Turns an alarm on (from its next time) or off. Returns it, or null if it no longer exists. */
@@ -68,6 +84,7 @@ class AltitudeAlarmModule : Module() {
 
     AsyncFunction("deleteAlarm") { id: String ->
       AlarmScheduler.delete(context, id)
+      Sounds.cleanup(context)
     }
 
     /** When an alarm saved at nowMs would first ring (the same rule as saveAlarm). */
@@ -124,9 +141,77 @@ class AltitudeAlarmModule : Module() {
       Quotes.setEnabledPackIds(context, ids)
     }
 
-    /** Start ringing right now without touching the alarms. */
-    AsyncFunction("startTestRing") { floorDiffMeters: Double, cooldownSeconds: Int ->
-      RingingService.start(context, floorDiffMeters.toFloat(), cooldownSeconds, isTest = true)
+    /** Start ringing right now without touching the alarms. The sound and ramp need Pro. */
+    AsyncFunction("startTestRing") { floorDiffMeters: Double, cooldownSeconds: Int, sound: String?, rampSeconds: Int? ->
+      val pro = AlarmStore(context).proActive
+      RingingService.start(
+        context,
+        floorDiffMeters.toFloat(),
+        cooldownSeconds,
+        isTest = true,
+        sound = if (pro) sound?.takeIf { Sounds.isValidId(it) } else null,
+        rampSeconds = if (pro) (rampSeconds ?: 0).coerceIn(0, 300) else 0,
+      )
+    }
+
+    // ---- Alarm sounds (Pro) ----
+    // Each picker resolves with { sound, name }: sound null means the phone's alarm sound. It
+    // resolves with null when the user backs out without choosing.
+
+    /** Android's own alarm sound picker. */
+    AsyncFunction("pickSystemSound") { promise: Promise ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Alarm sound")
+      startPick(activity, intent, REQUEST_SYSTEM_SOUND, promise)
+    }.runOnQueue(Queues.MAIN)
+
+    /** Any audio file, through Android's file picker. */
+    AsyncFunction("pickSoundFile") { promise: Promise ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("audio/*")
+      startPick(activity, intent, REQUEST_SOUND_FILE, promise)
+    }.runOnQueue(Queues.MAIN)
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode != REQUEST_SYSTEM_SOUND && payload.requestCode != REQUEST_SOUND_FILE) return@OnActivityResult
+      val promise = pendingSoundPick ?: return@OnActivityResult
+      pendingSoundPick = null
+      if (payload.resultCode != Activity.RESULT_OK) {
+        promise.resolve(null)
+        return@OnActivityResult
+      }
+      val uri: Uri? = if (payload.requestCode == REQUEST_SYSTEM_SOUND) {
+        @Suppress("DEPRECATION")
+        payload.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+      } else {
+        payload.data?.data
+      }
+      val ctx = context
+      if (uri == null || uri == Settings.System.DEFAULT_ALARM_ALERT_URI) {
+        promise.resolve(mapOf("sound" to null, "name" to null))
+        return@OnActivityResult
+      }
+      val name = if (payload.requestCode == REQUEST_SYSTEM_SOUND) {
+        RingtoneManager.getRingtone(ctx, uri)?.getTitle(ctx)
+      } else {
+        Sounds.displayName(ctx, uri)
+      }
+      // Copying can take a moment for a long file: not on the main thread.
+      Thread {
+        try {
+          val id = Sounds.import(ctx, uri)
+          promise.resolve(mapOf("sound" to id, "name" to (name ?: "Chosen sound")))
+        } catch (e: Exception) {
+          Log.w("AltitudeAlarm", "Could not import sound $uri", e)
+          promise.reject(CodedException("ERR_SOUND", e.message ?: "That sound can't be used.", e))
+        }
+      }.start()
     }
 
     Function("getRingingStatus") {
@@ -190,6 +275,17 @@ class AltitudeAlarmModule : Module() {
     }
   }
 
+  private fun startPick(activity: Activity, intent: Intent, requestCode: Int, promise: Promise) {
+    pendingSoundPick?.resolve(null)
+    pendingSoundPick = promise
+    try {
+      activity.startActivityForResult(intent, requestCode)
+    } catch (e: Exception) {
+      pendingSoundPick = null
+      promise.reject(CodedException("ERR_SOUND_PICKER", "No sound picker on this phone.", e))
+    }
+  }
+
   private fun openSettings(action: String, withPackageUri: Boolean) {
     val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (withPackageUri) i.data = Uri.parse("package:${context.packageName}")
@@ -207,7 +303,15 @@ class AltitudeAlarmModule : Module() {
     "nextTriggerAt" to nextTriggerAt.toDouble(),
     "extra" to extra,
     "createdAt" to createdAt.toDouble(),
+    "sound" to sound,
+    "soundName" to soundName,
+    "rampSeconds" to rampSeconds,
   )
+
+  private companion object {
+    const val REQUEST_SYSTEM_SOUND = 7301
+    const val REQUEST_SOUND_FILE = 7302
+  }
 }
 
 /** An alarm as the app sends it to saveAlarm. */
@@ -223,4 +327,9 @@ class AlarmInput : Record {
   @Field val enabled: Boolean = true
   /** JSON the app keeps with the alarm. */
   @Field val extra: String = ""
+  /** A sound from pickSystemSound/pickSoundFile; null for the phone's alarm sound. */
+  @Field val sound: String? = null
+  @Field val soundName: String? = null
+  /** Seconds for the volume to rise to full; 0 starts at full. */
+  @Field val rampSeconds: Int = 0
 }

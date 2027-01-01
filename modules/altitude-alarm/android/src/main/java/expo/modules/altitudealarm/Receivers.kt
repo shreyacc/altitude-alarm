@@ -19,7 +19,17 @@ class AlarmReceiver : BroadcastReceiver() {
     fun ring(context: Context, alarm: AlarmStore.Alarm) {
       val current = AlarmStore(context).loadRinging()
       if (current != null && !current.isTest) return
-      RingingService.start(context, alarm.floorDiffMeters, alarm.cooldownSeconds, isTest = false, alarmId = alarm.id)
+      // The alarm's own sound and rising volume are Pro; without it the phone's alarm sound plays.
+      val pro = AlarmStore(context).proActive
+      RingingService.start(
+        context,
+        alarm.floorDiffMeters,
+        alarm.cooldownSeconds,
+        isTest = false,
+        alarmId = alarm.id,
+        sound = if (pro) alarm.sound else null,
+        rampSeconds = if (pro) alarm.rampSeconds else 0,
+      )
     }
   }
 }

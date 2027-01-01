@@ -46,6 +46,10 @@ type Draft = {
   target: AltitudeReading | null;
   /** The difference saved with the alarm: used while the readings that gave it aren't both known. */
   savedDiff: number | null;
+  /** Pro: a picked sound (null = the phone's alarm sound) and how long the volume takes to rise. */
+  sound: string | null;
+  soundName: string | null;
+  rampSeconds: number;
 };
 
 const DEFAULT_DRAFT: Draft = {
@@ -56,6 +60,9 @@ const DEFAULT_DRAFT: Draft = {
   start: null,
   target: null,
   savedDiff: null,
+  sound: null,
+  soundName: null,
+  rampSeconds: 0,
 };
 
 /** The form of the single-alarm version of the app. The first alarm made takes it over. */
@@ -65,6 +72,12 @@ const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1); // 1..12
 const MINUTES = Array.from({ length: 60 }, (_, i) => i); // 0..59
 const MERIDIEMS = ['AM', 'PM'] as const;
 const COOLDOWNS = Array.from({ length: 20 }, (_, i) => i + 1); // 1..20
+const RAMPS = [
+  { seconds: 0, label: 'Off' },
+  { seconds: 15, label: '15 s' },
+  { seconds: 30, label: '30 s' },
+  { seconds: 60, label: '1 min' },
+] as const;
 
 function draftFromAlarm(a: Alarm): Draft {
   const { start, target } = readExtra(a.extra);
@@ -76,15 +89,30 @@ function draftFromAlarm(a: Alarm): Draft {
     start,
     target,
     savedDiff: a.floorDiffMeters,
+    sound: a.sound,
+    soundName: a.soundName,
+    rampSeconds: a.rampSeconds,
   };
 }
 
-/** A new alarm starts with the floors and cooldown of the newest one: usually the same stairs. */
+/**
+ * A new alarm starts with the floors, cooldown and sound of the newest one: usually the same
+ * stairs and the same taste in alarms.
+ */
 function newDraft(alarms: Alarm[]): Draft {
   const latest = alarms.reduce<Alarm | null>((l, a) => (!l || a.createdAt > l.createdAt ? a : l), null);
   if (!latest) return DEFAULT_DRAFT;
   const { start, target } = readExtra(latest.extra);
-  return { ...DEFAULT_DRAFT, cooldown: latest.cooldownSeconds, start, target, savedDiff: latest.floorDiffMeters };
+  return {
+    ...DEFAULT_DRAFT,
+    cooldown: latest.cooldownSeconds,
+    start,
+    target,
+    savedDiff: latest.floorDiffMeters,
+    sound: latest.sound,
+    soundName: latest.soundName,
+    rampSeconds: latest.rampSeconds,
+  };
 }
 
 function readLegacyForm(raw: string): Partial<Draft> {
@@ -180,6 +208,10 @@ export default function AlarmScreen() {
         cooldownSeconds: draft.cooldown,
         enabled,
         extra: writeExtra({ start: draft.start, target: draft.target }),
+        // Kept without Pro too, so it comes back with Pro; the alarm only uses it with Pro.
+        sound: draft.sound,
+        soundName: draft.soundName,
+        rampSeconds: draft.rampSeconds,
       });
       if (saved.enabled) announceNextRing(saved.nextTriggerAt);
       router.back();
@@ -215,7 +247,26 @@ export default function AlarmScreen() {
     const d = validate();
     if (d === null) return;
     await ensureNotificationPermission();
-    await AltitudeAlarm.startTestRing(d, draft.cooldown);
+    await AltitudeAlarm.startTestRing(d, draft.cooldown, draft.sound, draft.rampSeconds);
+  };
+
+  const pickSound = async (from: 'phone' | 'file') => {
+    if (!AltitudeAlarm) return;
+    if (!pro.isPro) {
+      router.push('/pro');
+      return;
+    }
+    try {
+      const picked = from === 'phone' ? await AltitudeAlarm.pickSystemSound() : await AltitudeAlarm.pickSoundFile();
+      if (picked) update({ sound: picked.sound, soundName: picked.name });
+    } catch (e) {
+      Alert.alert('Could not use that sound', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const setRamp = (seconds: number) => {
+    if (!pro.isPro) router.push('/pro');
+    else update({ rampSeconds: seconds });
   };
 
   const remove = () => {
@@ -329,6 +380,52 @@ export default function AlarmScreen() {
           </View>
         </View>
 
+        {/* Sound (Pro) */}
+        <View style={styles.card}>
+          <View style={styles.nameRow}>
+            <Text style={styles.h2}>Sound</Text>
+            {!pro.isPro && <Text style={styles.proTag}>PRO</Text>}
+          </View>
+          <Text style={styles.label} numberOfLines={2}>
+            {pro.isPro && draft.sound ? (draft.soundName ?? 'Chosen sound') : "The phone's alarm sound"}
+          </Text>
+          {!pro.isPro && draft.sound && (
+            <Text style={styles.muted}>Your chosen sound plays again with Pro.</Text>
+          )}
+          <View style={styles.row}>
+            <Button title="Alarm sounds" onPress={() => pickSound('phone')} secondary small flex />
+            <Button title="Audio file" onPress={() => pickSound('file')} secondary small flex />
+          </View>
+          {pro.isPro && draft.sound && (
+            <Pressable
+              onPress={() => update({ sound: null, soundName: null })}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => pressed && { opacity: 0.6 }}>
+              <Text style={styles.link}>Use the phone&apos;s alarm sound</Text>
+            </Pressable>
+          )}
+
+          <Text style={[styles.label, { marginTop: 8 }]}>Start quietly</Text>
+          <Text style={styles.muted}>The volume rises to full over this time.</Text>
+          <View style={styles.chips}>
+            {RAMPS.map((r) => {
+              const on = (pro.isPro ? draft.rampSeconds : 0) === r.seconds;
+              return (
+                <Pressable
+                  key={r.seconds}
+                  onPress={() => setRamp(r.seconds)}
+                  accessibilityRole="radio"
+                  accessibilityLabel={r.seconds === 0 ? 'Start at full volume' : `Rise to full over ${r.label}`}
+                  accessibilityState={{ selected: on }}
+                  style={[styles.chip, on && styles.chipOn]}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{r.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
         {existing && <Button title="Delete alarm" onPress={remove} danger />}
       </ScrollView>
 
@@ -397,6 +494,30 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, color: colors.body },
   diff: { fontSize: 16, fontWeight: '600', color: colors.primary, marginTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  link: { color: colors.primary, fontWeight: '600', fontSize: 15 },
+  chips: { flexDirection: 'row', gap: 8 },
+  chip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: colors.primarySoft,
+  },
+  chipOn: { backgroundColor: colors.primary },
+  chipText: { color: colors.primary, fontWeight: '700', fontSize: 15 },
+  chipTextOn: { color: '#fff' },
+  proTag: {
+    color: colors.primary,
+    backgroundColor: colors.primarySoft,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
   altRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   footer: {
     flexDirection: 'row',

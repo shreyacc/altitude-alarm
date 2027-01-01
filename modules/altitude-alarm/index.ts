@@ -17,7 +17,16 @@ export type AlarmInput = {
   enabled: boolean;
   /** JSON the app keeps with the alarm (the recorded altitudes). Not read natively. */
   extra: string;
+  /** A sound from pickSystemSound or pickSoundFile; null for the phone's alarm sound. Pro. */
+  sound?: string | null;
+  /** What to call that sound. */
+  soundName?: string | null;
+  /** Seconds for the volume to rise to full; 0 starts at full. Pro. */
+  rampSeconds?: number;
 };
+
+/** The result of a sound picker: sound null means the phone's alarm sound. */
+export type PickedSound = { sound: string | null; name: string | null };
 
 export type Alarm = Required<AlarmInput> & {
   /** When it rings next (ms since epoch); 0 when it's off. */
@@ -107,7 +116,20 @@ type AltitudeAlarmNative = {
   /** The packs quotes are drawn from when an alarm is walked off. Empty means quotes are off. */
   getEnabledQuotePacks(): string[];
   setEnabledQuotePacks(ids: string[]): void;
-  startTestRing(floorDiffMeters: number, cooldownSeconds: number): Promise<void>;
+  /** The sound and ramp only apply with Pro. */
+  startTestRing(
+    floorDiffMeters: number,
+    cooldownSeconds: number,
+    sound: string | null,
+    rampSeconds: number,
+  ): Promise<void>;
+  /**
+   * Android's alarm sound picker. Resolves with the choice (copied into the app), or null if the
+   * user backed out. Rejects if the sound can't be used.
+   */
+  pickSystemSound(): Promise<PickedSound | null>;
+  /** Any audio file, through Android's file picker. Like pickSystemSound. */
+  pickSoundFile(): Promise<PickedSound | null>;
   getRingingStatus(): RingingStatus;
   openRingingScreen(): void;
   /** Debug builds only. */

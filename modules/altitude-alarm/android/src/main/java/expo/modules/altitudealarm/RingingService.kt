@@ -42,7 +42,10 @@ class RingingService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var detector: FloorDetector? = null
 
-  /** Debug builds ring silently (vibration + screen only) so testing isn't deafening. */
+  /**
+   * Debug builds ring silently (the sound plays at volume 0, the alarm volume is left alone) so
+   * testing isn't deafening.
+   */
   private val soundMuted: Boolean by lazy { RingingActivity.isDebuggable(this) }
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -97,7 +100,7 @@ class RingingService : Service() {
       .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AltitudeAlarm:ringing")
       .apply { acquire(WAKE_LOCK_TIMEOUT_MS) }
 
-    startSound()
+    startSound(r)
     startVibration()
     if (!soundMuted) handler.post(volumeEnforcer)
 
@@ -136,6 +139,7 @@ class RingingService : Service() {
   private fun teardown() {
     running = false
     handler.removeCallbacks(volumeEnforcer)
+    handler.removeCallbacks(rampStep)
     detector?.stop(); detector = null
     player?.run { try { stop() } catch (_: Exception) {}; release() }; player = null
     tone?.release(); tone = null
@@ -178,38 +182,81 @@ class RingingService : Service() {
 
   // ---- Sound / vibration ------------------------------------------------------
 
-  private fun startSound() {
+  private fun startSound(r: AlarmStore.Ringing) {
+    val custom = Sounds.file(this, r.sound)
+    if (r.sound != null && custom == null) Log.w(TAG, "Alarm sound ${r.sound} is missing; using the phone's alarm sound")
+    val mp = custom?.let { f -> preparePlayer { setDataSource(f.path) } }
+      ?: preparePlayer { setDataSource(this@RingingService, defaultAlarmUri()) }
+    rampStartedAt = r.startedAt
+    rampMs = r.rampSeconds * 1000L
+
     if (soundMuted) {
-      Log.i(TAG, "Debug build: alarm sound muted (vibration only)")
+      // Plays at volume 0, so the whole path runs (and shows in logs) without a sound.
+      Log.i(TAG, "Debug build: alarm sound muted. Playing ${custom?.name ?: "the default alarm sound"} at volume 0, ramp ${r.rampSeconds}s")
+    } else {
+      val am = audioManager()
+      store.saveOriginalVolume(am.getStreamVolume(AudioManager.STREAM_ALARM))
+      forceMaxVolume()
+    }
+
+    if (mp == null) {
+      // E.g. ringtone stored in credential-encrypted storage before first unlock: fall back to a tone.
+      if (soundMuted) return
+      Log.w(TAG, "No playable alarm sound, using ToneGenerator")
+      tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME)
+      handler.post(toneLoop)
       return
     }
-    val am = audioManager()
-    store.saveOriginalVolume(am.getStreamVolume(AudioManager.STREAM_ALARM))
-    forceMaxVolume()
+    player = mp
+    applyRampVolume()
+    mp.start()
+    if (rampMs > 0) handler.postDelayed(rampStep, RAMP_STEP_MS)
+  }
 
-    val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
-      ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-      ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+  private fun defaultAlarmUri() = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+
+  /** A looping alarm-stream player with its source set by [source], prepared; null if that fails. */
+  private fun preparePlayer(source: MediaPlayer.() -> Unit): MediaPlayer? {
     val mp = MediaPlayer()
-    try {
+    return try {
       mp.setAudioAttributes(
         AudioAttributes.Builder()
           .setUsage(AudioAttributes.USAGE_ALARM)
           .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
           .build()
       )
-      mp.setDataSource(this, uri)
+      mp.source()
       mp.isLooping = true
       mp.prepare()
-      mp.start()
-      player = mp
+      mp
     } catch (e: Exception) {
-      // E.g. ringtone stored in credential-encrypted storage before first unlock: fall back to a tone.
-      Log.w(TAG, "MediaPlayer failed (${e.message}), using ToneGenerator")
+      Log.w(TAG, "MediaPlayer failed: ${e.message}")
       mp.release()
-      player = null
-      tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME)
-      handler.post(toneLoop)
+      null
+    }
+  }
+
+  // ---- Rising volume (Pro) ----------------------------------------------------
+  // Only the player's own volume rises; the alarm stream stays at its maximum throughout.
+
+  private var rampStartedAt = 0L
+  private var rampMs = 0L
+
+  private fun applyRampVolume(): Float {
+    val v = rampVolume(System.currentTimeMillis() - rampStartedAt, rampMs)
+    val out = if (soundMuted) 0f else v
+    player?.setVolume(out, out)
+    if (soundMuted && rampMs > 0) Log.v(TAG, "ramp volume=${"%.2f".format(v)}")
+    return v
+  }
+
+  private val rampStep = object : Runnable {
+    override fun run() {
+      if (!running) return
+      if (applyRampVolume() < 1f) handler.postDelayed(this, RAMP_STEP_MS)
+      else Log.i(TAG, "Alarm sound at full volume")
     }
   }
 
@@ -311,13 +358,32 @@ class RingingService : Service() {
     private const val NOTIFICATION_ID = 4201
     private const val WAKE_LOCK_TIMEOUT_MS = 3 * 60 * 60 * 1000L
     private const val VOLUME_CHECK_MS = 3000L
+    private const val RAMP_STEP_MS = 250L
+
+    /**
+     * The player volume [elapsedMs] into a ramp of [rampMs]: from a tenth (-20 dB, quiet but
+     * audible) to full, evenly in decibels so it sounds like a steady rise.
+     */
+    fun rampVolume(elapsedMs: Long, rampMs: Long): Float {
+      if (rampMs <= 0 || elapsedMs >= rampMs) return 1f
+      val t = elapsedMs.coerceAtLeast(0).toDouble() / rampMs
+      return Math.pow(10.0, t - 1.0).toFloat()
+    }
 
     const val ACTION_RESUME = "expo.modules.altitudealarm.RESUME"
     const val ACTION_EMERGENCY_STOP = "expo.modules.altitudealarm.EMERGENCY_STOP"
     const val ACTION_REPOST = "expo.modules.altitudealarm.REPOST"
 
     /** Begin a new ringing session (scheduled alarm or test). */
-    fun start(context: Context, floorDiffMeters: Float, cooldownSeconds: Int, isTest: Boolean, alarmId: String? = null) {
+    fun start(
+      context: Context,
+      floorDiffMeters: Float,
+      cooldownSeconds: Int,
+      isTest: Boolean,
+      alarmId: String? = null,
+      sound: String? = null,
+      rampSeconds: Int = 0,
+    ) {
       AlarmStore(context).saveRinging(
         AlarmStore.Ringing(
           floorDiffMeters = floorDiffMeters,
@@ -326,6 +392,8 @@ class RingingService : Service() {
           basePressure = null,
           startedAt = System.currentTimeMillis(),
           alarmId = alarmId,
+          sound = sound,
+          rampSeconds = rampSeconds,
         )
       )
       resume(context)
