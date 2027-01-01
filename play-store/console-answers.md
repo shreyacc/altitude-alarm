@@ -23,7 +23,7 @@ If the form has room for instructions, add the reviewer notes at the end of this
 - Every content question (violence, sexuality, language, drugs, gambling and so on): No
 - Users can interact or share content: No
 - Shares the user's location: No
-- Digital purchases: No
+- Digital purchases: **Yes** (Altitude Alarm Pro)
 
 Expected rating: Everyone / PEGI 3.
 
@@ -34,10 +34,28 @@ Expected rating: Everyone / PEGI 3.
 
 ## Data safety
 
-- Does your app collect or share any of the required user data types? **No**
-  (Nothing leaves the phone. Data that stays on the device doesn't count as collected.)
-- The form then skips the encryption and deletion questions.
-- No accounts, so the account deletion question doesn't apply.
+The alarm itself sends nothing anywhere: altitudes, alarms, streaks and stats stay on the phone.
+Pro purchases are the exception. They go through Google Play, and RevenueCat (the purchase
+service) keeps a record of them under a random ID. These answers follow RevenueCat's guide:
+<https://www.revenuecat.com/docs/platform-resources/google-platform-resources/google-plays-data-safety>
+
+- Does your app collect or share any of the required user data types? **Yes**
+- Is all of the user data collected by your app encrypted in transit? **Yes**
+- Which of the following methods of account creation does your app support? None (there are no accounts).
+- Data types to select:
+  - **Financial info → Purchase history**
+  - **Location → Approximate location** (RevenueCat works out the country from the IP address;
+    the app never reads the phone's location)
+  - Nothing else. The app sends RevenueCat no device identifiers, no advertising ID, no name or
+    email, and doesn't use RevenueCat's paywalls.
+- For each of those two types:
+  - Collected: Yes. Shared: No (RevenueCat is a service provider that processes it for the app).
+  - Processed ephemerally: No
+  - Required or optional: Required (it's how a purchase unlocks Pro)
+  - Purposes: App functionality, Analytics
+- Can users ask for their data to be deleted? You can answer No: the app has no accounts, so
+  Google's account deletion rule doesn't apply.
+- The privacy policy must say the same before a release with Pro goes out (pro-setup.md, Part 3).
 
 ## Advertising ID
 

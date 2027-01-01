@@ -56,8 +56,8 @@ which any build from now on does.
 - Update the privacy policy. Purchases go through Google Play, and RevenueCat receives the purchase
   history together with an anonymous app user ID. The app is set to send RevenueCat no device
   identifiers.
-- Update the Data safety form to match: "Purchase history", collected for app functionality and
-  shared with RevenueCat as a service provider.
-- Content rating questionnaire: answer "Yes" to digital purchases.
+- Update the Data safety form to match: see console-answers.md (purchase history and approximate
+  location, collected by RevenueCat as a service provider).
+- Content rating questionnaire: answer "Yes" to digital purchases (already in console-answers.md).
 - Make sure the feature list on the upgrade screen (`src/app/pro.tsx`) only names features the app
   actually has.
